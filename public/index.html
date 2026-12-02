@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IM Tournaments</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header id="topbar" hidden>
+    <a class="brand" href="#/tournaments">IM Tournaments</a>
+    <nav id="nav"></nav>
+    <div class="who">
+      <span id="welcome"></span>
+      <button type="button" id="signOut" class="link">Sign out</button>
+    </div>
+  </header>
+
+  <main id="screen"></main>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- shared helpers first, then one file per area of the app, then the router -->
+  <script src="/js/helpers.js"></script>
+  <script src="/js/bracket-view.js"></script>
+  <script src="/js/screens/login.js"></script>
+  <script src="/js/screens/tournaments.js"></script>
+  <script src="/js/screens/team.js"></script>
+  <script src="/js/screens/manage.js"></script>
+  <script src="/js/screens/admin.js"></script>
+  <script src="/js/main.js"></script>
+</body>
+</html>
