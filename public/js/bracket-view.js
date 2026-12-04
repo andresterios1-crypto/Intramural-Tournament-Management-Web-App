@@ -17,7 +17,7 @@ function bracketView(bracket, myTeamId = null) {
 
   return el('div', {},
     bracket.champion ? el('p', { className: 'champion' }, 'Champion: ' + bracket.champion) : null,
-    inBracket ? el('p', { className: 'muted' }, el('span', { className: 'mine-key' }, 'Your team'), ' is highlighted.') : null,
+    inBracket ? el('p', { className: 'muted' }, el('span', { className: 'my-team-key' }, 'Your team'), ' is highlighted.') : null,
     el('div', { className: 'bracket' }, columns));
 }
 
@@ -26,12 +26,12 @@ function gameBox(game, myTeamId = null) {
   const line = (teamId, name, score) => {
     const won = game.winner_id !== null && game.winner_id === teamId;
     const lost = game.winner_id !== null && teamId !== null && !won;
-    return el('div', { className: 'line' + (won ? ' won' : '') + (lost ? ' lost' : '') + (isMine(teamId) ? ' mine' : '') },
+    return el('div', { className: 'line' + (won ? ' won' : '') + (lost ? ' lost' : '') + (isMine(teamId) ? ' my-team' : '') },
       el('span', {}, name || (game.is_bye && teamId === null ? 'Bye' : 'TBD')),
       el('span', { className: 'score' }, score ?? ''));
   };
   const mine = isMine(game.team1_id) || isMine(game.team2_id);
-  return el('div', { className: 'game' + (game.winner_id ? ' done' : '') + (mine ? ' mine' : '') },
+  return el('div', { className: 'game' + (game.winner_id ? ' done' : '') + (mine ? ' my-team' : '') },
     line(game.team1_id, game.team1, game.score1),
     line(game.team2_id, game.team2, game.score2),
     el('div', { className: 'game-meta' },

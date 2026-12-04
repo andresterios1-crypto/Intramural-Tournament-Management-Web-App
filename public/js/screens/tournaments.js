@@ -66,7 +66,7 @@ Screens.tournament = async function ({ id }, keepAlive) {
   const teams = t.teams.length
     ? table(['Seed', 'Team', 'Captain', 'Players'], t.teams.map(team =>
         [team.seed ?? '—',
-         t.my_team && team.id === t.my_team.id ? el('strong', { className: 'mine-key' }, team.name + ' (your team)') : team.name,
+         t.my_team && team.id === t.my_team.id ? el('strong', { className: 'my-team-key' }, team.name + ' (your team)') : team.name,
          team.captain, team.players]))
     : emptyNote('No approved teams yet.');
 
