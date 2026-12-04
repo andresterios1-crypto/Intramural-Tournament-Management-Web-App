@@ -126,6 +126,10 @@ td { padding: 6px 8px; border: 1px solid #ccc; vertical-align: middle; }
 .line.lost { color: #888; }
 .game-meta { font-size: 12px; color: #666; padding: 3px 8px; border-top: 1px solid #ddd; background: #f7f7f7; }
 .champion { font-weight: bold; }
+.game.my-team { border-color: #1a4d8f; border-width: 2px; }
+.line.my-team { background: #e6eef9; }
+.line.my-team.lost { color: #6b7a90; }
+.my-team-key { background: #e6eef9; padding: 0 4px; border-radius: 3px; }
 
 /* ---------- seeding ---------- */
 .seed-list { padding-left: 24px; max-width: 400px; }
