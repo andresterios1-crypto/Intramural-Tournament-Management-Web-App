@@ -159,6 +159,45 @@ class WorkflowTests(unittest.TestCase):
             self.ok(client(user).post(f"/api/invites/{code}/accept", json={}))
         self.ok(client("blake").post(f"/api/invites/{code}/accept", json={}), 400)  # full
 
+    # ---------- captains stepping down / withdrawing, rejected teams ----------
+
+    def test_transfer_captain(self):
+        sam, alex = client("sam"), client("alex")  # Golden Boots (team 5): sam captain, alex player
+        self.ok(sam.delete("/api/teams/5/members/4", json={}), 400)  # sam (id 4) still can't just leave
+        self.ok(alex.post("/api/teams/5/captain", json={"user_id": 3}), 403)  # only the captain
+        self.ok(sam.post("/api/teams/5/captain", json={"user_id": 5}), 400)  # pat isn't on the team
+        self.ok(sam.post("/api/teams/5/captain", json={"user_id": 3}))
+        self.assertTrue(self.ok(alex.get("/api/teams/5"))["is_captain"])
+        self.assertFalse(self.ok(sam.get("/api/teams/5"))["is_captain"])
+        self.ok(sam.delete("/api/teams/5/members/4", json={}))  # now an ordinary player, sam can leave
+
+    def test_withdraw_team(self):
+        casey = client("casey")  # captain of Late Kickoff (team 7, pending, soccer is open)
+        self.ok(client("riley").delete("/api/teams/7", json={}), 403)
+        self.ok(casey.delete("/api/teams/7", json={}))
+        self.ok(casey.get("/api/teams/7"), 404)
+        # everyone on it is free again: riley registers a new team in the same tournament
+        self.ok(client("riley").post("/api/tournaments/2/teams", json={"name": "Second Try"}), 201)
+        # once the bracket is published, an approved team can't withdraw
+        self.ok(client("alex").delete("/api/teams/1", json={}), 400)
+
+    def test_rejected_team_can_leave_after_publish(self):
+        organizer = client("tgarcia")
+        self.ok(organizer.post("/api/org/tournaments/1/unpublish", json={}))
+        self.ok(organizer.post("/api/org/tournaments/1/registration", json={"open": True}))
+        team = self.ok(client("pat").post("/api/tournaments/1/teams", json={"name": "Too Late"}), 201)["id"]
+        code = self.ok(client("pat").get(f"/api/teams/{team}"))["invite_code"]
+        self.ok(client("logan").post(f"/api/invites/{code}/accept", json={}))
+        self.ok(organizer.post(f"/api/org/teams/{team}/status", json={"status": "rejected"}))
+        self.ok(organizer.post("/api/org/tournaments/1/publish", json={"team_ids": [1, 4, 2, 3]}))
+
+        page = self.ok(client("logan").get(f"/api/teams/{team}"))
+        self.assertTrue(page["roster_locked"])
+        self.assertTrue(page["can_leave"])
+        self.ok(client("logan").delete(f"/api/teams/{team}/members/21", json={}))  # logan is user 21
+        self.ok(client("pat").delete(f"/api/teams/{team}", json={}))
+        self.ok(client("pat").get(f"/api/teams/{team}"), 404)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -174,6 +174,8 @@ def team_page(team_id):
         "is_captain": captain,
         "is_member": is_member(team_id),
         "roster_locked": tournament["status"] in LOCKED,
+        # rejected teams can always be left or withdrawn, even after the bracket is out
+        "can_leave": team["status"] == "rejected" or tournament["status"] not in LOCKED,
         # only the captain gets the invite code
         "invite_code": team["invite_code"] if captain else None,
     }
@@ -190,12 +192,49 @@ def remove_member(team_id, user_id):
     if not (is_captain(team) or leaving_self):
         return {"error": "Only the captain can remove players"}, 403
     if user_id == team["captain_user_id"]:
-        return {"error": "The captain can't leave the team"}, 400
-    if get_tournament(team["tournament_id"])["status"] in LOCKED:
+        return {"error": "The captain can't leave. Make someone else captain, or withdraw the team"}, 400
+    # a rejected team never plays, so its players can always leave it and join another team
+    if team["status"] != "rejected" and get_tournament(team["tournament_id"])["status"] in LOCKED:
         return {"error": "Rosters are locked once the bracket is published"}, 400
     result = query("DELETE FROM team_member WHERE team_id=? AND user_id=?", team_id, user_id, write=True)
     if not result["changes"]:
         return {"error": "That player isn't on this team"}, 404
+    return {"ok": True}
+
+
+# captain hands the captain role to someone already on the roster
+@teams_bp.post("/api/teams/<int:team_id>/captain")
+@login_required
+def transfer_captain(team_id):
+    team = get_team(team_id)
+    if team is None:
+        return {"error": "Team not found"}, 404
+    if not is_captain(team):
+        return {"error": "Only the captain can do that"}, 403
+    user_id = (request.get_json(silent=True) or {}).get("user_id")
+    if not isinstance(user_id, int) or user_id == team["captain_user_id"]:
+        return {"error": "Pick another player on the roster"}, 400
+    result = query("""UPDATE team SET captain_user_id=? WHERE id=? AND captain_user_id=?
+                      AND EXISTS (SELECT 1 FROM team_member WHERE team_id=? AND user_id=?)""",
+                   user_id, team_id, g.user["id"], team_id, user_id, write=True)
+    if not result["changes"]:
+        return {"error": "That player isn't on this team"}, 400
+    return {"ok": True}
+
+
+# captain withdraws the whole team: before the bracket is published, or any time if it was rejected
+@teams_bp.delete("/api/teams/<int:team_id>")
+@login_required
+def withdraw_team(team_id):
+    team = get_team(team_id)
+    if team is None:
+        return {"error": "Team not found"}, 404
+    if not is_captain(team):
+        return {"error": "Only the captain can withdraw the team"}, 403
+    if team["status"] != "rejected" and get_tournament(team["tournament_id"])["status"] in LOCKED:
+        return {"error": "Teams can't withdraw once the bracket is published. Talk to the organizer"}, 400
+    # the roster goes with it (ON DELETE CASCADE), which frees everyone to join another team
+    query("DELETE FROM team WHERE id=?", team_id, write=True)
     return {"ok": True}
 
 

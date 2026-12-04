@@ -5,31 +5,58 @@ Screens.team = async function ({ id }) {
   const t = team.tournament;
   const redraw = () => go('#/team/' + id);
 
-  // --- roster: the captain sees Remove buttons, a player sees Leave on their own row ---
+  // --- roster: the captain sees Make captain / Remove buttons, a player sees Leave on their own row ---
   const canEdit = !team.roster_locked;
   const rows = team.members.map(m => {
-    let action = '';
-    if (canEdit && team.is_captain && !m.is_captain) {
-      action = el('button', { className: 'small danger', onclick: async () => {
-        if (!confirm(`Remove ${m.name} from ${team.name}?`)) return;
-        if (await attempt(() => api(`/api/teams/${id}/members/${m.id}`, 'DELETE'), `${m.name} removed`)) redraw();
-      } }, 'Remove');
-    } else if (canEdit && m.id === currentUser.id && !m.is_captain) {
-      action = el('button', { className: 'small', onclick: async () => {
+    const actions = [];
+    if (team.is_captain && !m.is_captain) {
+      actions.push(el('button', { className: 'small', onclick: async () => {
+        if (!confirm(`Make ${m.name} the captain of ${team.name}? You'll become a regular player.`)) return;
+        if (await attempt(() => api(`/api/teams/${id}/captain`, 'POST', { user_id: m.id }),
+                          `${m.name} is now the captain`)) redraw();
+      } }, 'Make captain'));
+      if (canEdit) {
+        actions.push(el('button', { className: 'small danger', onclick: async () => {
+          if (!confirm(`Remove ${m.name} from ${team.name}?`)) return;
+          if (await attempt(() => api(`/api/teams/${id}/members/${m.id}`, 'DELETE'), `${m.name} removed`)) redraw();
+        } }, 'Remove'));
+      }
+    } else if (team.can_leave && m.id === currentUser.id && !m.is_captain) {
+      actions.push(el('button', { className: 'small', onclick: async () => {
         if (!confirm(`Leave ${team.name}?`)) return;
         if (await attempt(() => api(`/api/teams/${id}/members/${m.id}`, 'DELETE'), 'You left the team')) go('#/my');
-      } }, 'Leave team');
+      } }, 'Leave team'));
     }
-    return [m.name + (m.id === currentUser.id ? ' (you)' : ''), m.is_captain ? badge('Captain', 'captain') : 'Player', action];
+    return [m.name + (m.id === currentUser.id ? ' (you)' : ''), m.is_captain ? badge('Captain', 'captain') : 'Player',
+            el('span', { className: 'row-actions' }, actions)];
   });
 
-  // --- captain only: invite link ---
+  // --- a rejected team: say so, and point to the way out ---
+  const rejectedBox = team.status === 'rejected' && team.is_member
+    ? card(el('h3', {}, "This team wasn't accepted"),
+        el('p', {}, `The organizer didn't accept ${team.name} into ${t.name}. ` +
+          (team.is_captain
+            ? 'Withdraw the team to free everyone on it to join or register another team in this tournament.'
+            : 'Leave the team to join or register another team in this tournament.')))
+    : null;
+
+  // --- captain only: invite link, withdraw ---
   let captainBox = null;
   if (team.is_captain) {
     const link = `${location.origin}/#/invite/${team.invite_code}`;
+    const withdraw = team.can_leave
+      ? el('div', { className: 'withdraw' },
+          el('p', { className: 'muted' },
+            "Can't play after all? Withdrawing deletes the team and frees everyone on the roster. " +
+            'To step down but keep the team, use Make captain on a teammate instead.'),
+          el('button', { className: 'danger', onclick: async () => {
+            if (!confirm(`Withdraw ${team.name} from ${t.name}? The team and its roster will be deleted.`)) return;
+            if (await attempt(() => api(`/api/teams/${id}`, 'DELETE'), `${team.name} withdrawn`)) go('#/t/' + t.id);
+          } }, 'Withdraw team'))
+      : null;
     captainBox = card(
       el('h3', {}, 'Captain tools'),
-      canEdit
+      canEdit && team.status !== 'rejected'
         ? el('div', {},
             el('p', { className: 'muted' }, 'Send this link to teammates. They sign in, accept, and join your roster.'),
             el('div', { className: 'inline-form' },
@@ -40,7 +67,10 @@ Screens.team = async function ({ id }) {
                 if (!confirm('Make a new link? The old link will stop working.')) return;
                 if (await attempt(() => api(`/api/teams/${id}/invite/reset`, 'POST'), 'New invite link made')) redraw();
               } }, 'New link')))
-        : el('p', { className: 'muted' }, 'Rosters are locked because the bracket is published.'));
+        : team.status !== 'rejected'
+          ? el('p', { className: 'muted' }, 'Rosters are locked because the bracket is published.')
+          : null,
+      withdraw);
   }
 
   const games = team.games.length
@@ -67,6 +97,7 @@ Screens.team = async function ({ id }) {
       (team.status === 'pending' ? ` · needs ${t.min_roster}+ players to be approved` : '') +
       (team.seed ? ` · Seed #${team.seed}` : '')),
     el('p', { className: 'viewer-note' }, viewerNote),
+    rejectedBox,
     captainBox,
     card(el('h3', {}, 'Roster'), table(['Name', 'Role', ''], rows)),
     card(el('h3', {}, 'Games'), games));

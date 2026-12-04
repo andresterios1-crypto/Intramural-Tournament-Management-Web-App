@@ -49,6 +49,10 @@ Every demo password is `password`.
 with the team's `captain_user_id` or the tournament's organizers on every protected action.
 The page uses the same answers (`is_captain`, `is_organizer`) only to decide which buttons to show.
 
+**Leaving a team:** a captain can't leave, but can hand the role to a teammate (*Make captain*) or withdraw
+the whole team before the bracket is published. A rejected team never plays, so its players can leave it
+(and its captain can withdraw it) at any time, which frees them to join another team in that tournament.
+
 ### Bracket rules
 - Brackets have 4 or 8 teams and need more than half filled (3–4 or 5–8 teams). Top seeds get the byes.
 - Seeding pairs 1v4, 2v3 (4 teams) or 1v8, 4v5, 2v7, 3v6 (8 teams).

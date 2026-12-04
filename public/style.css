@@ -76,6 +76,8 @@ button.primary { background: #1a4d8f; color: white; border-color: #1a4d8f; }
 button.primary:hover:not(:disabled) { background: #163f75; }
 button.danger { color: #b3261e; }
 button.small, .button.small { padding: 3px 8px; font-size: 14px; }
+.row-actions { display: inline-flex; gap: 6px; }
+.withdraw { margin-top: 14px; padding-top: 10px; border-top: 1px solid #ddd; }
 button.wide { width: 100%; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
 .stack label { display: flex; flex-direction: column; gap: 4px; }

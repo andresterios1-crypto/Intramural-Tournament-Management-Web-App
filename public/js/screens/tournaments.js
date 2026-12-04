@@ -32,7 +32,11 @@ Screens.tournament = async function ({ id }, keepAlive) {
   let teamBox;
   if (t.my_team) {
     teamBox = card(el('h3', {}, 'Your team'),
-      el('p', {}, el('a', { href: '#/team/' + t.my_team.id }, t.my_team.name), ' ', badge(t.my_team.status)));
+      el('p', {}, el('a', { href: '#/team/' + t.my_team.id }, t.my_team.name), ' ', badge(t.my_team.status)),
+      t.my_team.status === 'rejected'
+        ? el('p', { className: 'muted' }, "This team wasn't accepted. Open the team page to leave it (or withdraw it, " +
+            "if you're the captain), then you can join or register another team.")
+        : null);
   } else if (t.status === 'open') {
     const nameInput = el('input', { placeholder: 'Team name', maxlength: 40, required: true });
     teamBox = card(el('h3', {}, 'Register a team'),
