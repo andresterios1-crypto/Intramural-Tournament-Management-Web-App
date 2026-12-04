@@ -56,7 +56,7 @@ Screens.tournament = async function ({ id }, keepAlive) {
       const json = JSON.stringify(bracket);
       if (json !== lastJson) {  // only redraw when something changed
         lastJson = json;
-        bracketHolder.replaceChildren(bracketView(bracket));
+        bracketHolder.replaceChildren(bracketView(bracket, t.my_team ? t.my_team.id : null));
       }
     } catch (_) { /* keep showing the last bracket if one request fails */ }
   }
@@ -65,7 +65,9 @@ Screens.tournament = async function ({ id }, keepAlive) {
 
   const teams = t.teams.length
     ? table(['Seed', 'Team', 'Captain', 'Players'], t.teams.map(team =>
-        [team.seed ?? '—', team.name, team.captain, team.players]))
+        [team.seed ?? '—',
+         t.my_team && team.id === t.my_team.id ? el('strong', { className: 'mine-key' }, team.name + ' (your team)') : team.name,
+         team.captain, team.players]))
     : emptyNote('No approved teams yet.');
 
   return el('div', {},
