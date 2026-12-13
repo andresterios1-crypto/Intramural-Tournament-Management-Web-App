@@ -1,13 +1,14 @@
 """Every database call in the app goes through query() and batch().
 
-Locally they use a SQLite file (instance/intramural.db).
-For Cloudflare, only this file changes: query() and batch() call the D1 binding
-instead (see Lab 8's src/worker.py query()). Routes never touch sqlite3 directly.
+Locally they use SQLite. The deployed Worker uses its D1 binding.
 """
 import os
-import sqlite3
+import sys
 
-from flask import g
+from flask import g, request
+
+if sys.platform != "emscripten":
+    import sqlite3
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("DATABASE_PATH", os.path.join(BASE_DIR, "instance", "intramural.db"))
@@ -37,6 +38,29 @@ def close_db(_error=None):
         conn.close()
 
 
+def d1_binding():
+    if sys.platform != "emscripten":
+        return None
+    env = request.environ.get("workers.env")
+    return env.DB if env is not None else None
+
+
+def d1_statement(binding, sql, args):
+    statement = binding.prepare(sql)
+    return statement.bind(*args) if args else statement
+
+
+def d1_result(promise):
+    from pyodide.ffi import JsException, run_sync
+
+    try:
+        return run_sync(promise)
+    except JsException as exc:
+        if "constraint failed" in str(exc).lower() or "SQLITE_CONSTRAINT" in str(exc):
+            raise IntegrityError(str(exc)) from exc
+        raise
+
+
 def query(sql, *args, one=False, write=False):
     """Run one SQL statement.
 
@@ -44,6 +68,15 @@ def query(sql, *args, one=False, write=False):
     read one row:  query(sql, ..., one=True)  -> dict or None
     write:         query(sql, ..., write=True)-> {"changes": rows changed, "last_id": new row id}
     """
+    binding = d1_binding()
+    if binding is not None:
+        statement = d1_statement(binding, sql, args)
+        if write:
+            meta = d1_result(statement.run()).meta
+            return {"changes": meta.changes, "last_id": meta.last_row_id}
+        rows = d1_result(statement.all()).results
+        return (rows[0] if rows else None) if one else rows
+
     conn = get_db()
     try:
         cursor = conn.execute(sql, args)
@@ -65,6 +98,14 @@ def batch(statements):
     statements is a list of (sql, args) pairs. Returns the rows changed by each one.
     On D1 this is DB.batch([...]).
     """
+    binding = d1_binding()
+    if binding is not None:
+        prepared = [d1_statement(binding, sql, args) for sql, args in statements]
+        if not prepared:
+            return []
+        results = d1_result(binding.batch(prepared))
+        return [result.meta.changes for result in results]
+
     conn = get_db()
     try:
         with conn:

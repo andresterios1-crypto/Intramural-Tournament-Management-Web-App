@@ -1,0 +1,14 @@
+name = "intramural-tournament-api"
+main = ".worker-build/worker.py"
+compatibility_date = "2026-11-26"
+compatibility_flags = ["python_workers"]
+workers_dev = false
+preview_urls = false
+
+[build]
+command = "mkdir -p .worker-build && cp app.py bracket.py db.py permissions.py routes_*.py security.py worker.py .worker-build/"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "intramural-tournament"
+database_id = "2cafe6ec-363c-47af-8a4b-d1ebf065f9a4"

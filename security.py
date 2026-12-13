@@ -12,14 +12,33 @@ Zach deploys to Cloudflare.
 import hashlib
 import hmac
 import secrets
+import sys
 
 ITERATIONS = 100_000
 
 
 def hash_password(password, salt=None, iterations=ITERATIONS):
     salt = salt or secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), iterations).hex()
-    return f"pbkdf2:sha256:{iterations}${salt}${digest}"
+    if sys.platform == "emscripten":
+        digest = worker_pbkdf2(password, salt, iterations)
+    else:
+        digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), iterations)
+    return f"pbkdf2:sha256:{iterations}${salt}${digest.hex()}"
+
+
+def worker_pbkdf2(password, salt, iterations):
+    from js import Object, TextEncoder, Uint8Array, crypto
+    from pyodide.ffi import run_sync, to_js
+
+    encoder = TextEncoder.new()
+    key = run_sync(crypto.subtle.importKey(
+        "raw", encoder.encode(password), "PBKDF2", False, to_js(["deriveBits"]),
+    ))
+    params = to_js({
+        "name": "PBKDF2", "hash": "SHA-256", "salt": encoder.encode(salt),
+        "iterations": iterations,
+    }, dict_converter=Object.fromEntries)
+    return bytes(Uint8Array.new(run_sync(crypto.subtle.deriveBits(params, key, 256))).to_py())
 
 
 def verify_password(stored, password):

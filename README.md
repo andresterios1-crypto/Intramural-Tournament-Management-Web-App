@@ -6,10 +6,10 @@ and follow live brackets. Organizers approve teams, publish brackets and record 
 ## Run it locally
 
 ```sh
-pip install -r requirements.txt
-python seed.py          # creates instance/intramural.db with demo data (python seed.py --reset to start over)
-python app.py           # http://localhost:8000
-python -m unittest discover tests
+uv sync --no-dev
+uv run --no-dev python seed.py   # creates instance/intramural.db with demo data
+uv run --no-dev python app.py    # http://localhost:8000
+uv run --no-dev python -m unittest discover tests
 ```
 
 Every demo password is `password`.
@@ -58,17 +58,34 @@ The page uses the same answers (`is_captain`, `is_organizer`) only to decide whi
 - **Fixing a score:** if the winner changes and the next game is unplayed, the new winner replaces the old one.
   If the next game already has a result, the change is refused until that later result is cleared.
 
-## Deploying to Cloudflare (for Zach)
+## Deploying to Cloudflare
 
-The app is written so only `db.py` has to change:
+Pages serves `public/` and forwards `/api/*` to the Flask Worker through a
+service binding. The Worker uses the `DB` D1 binding for persistence. The
+Pages project uses Direct Upload with `main` as the production branch.
 
-1. **`db.py`:** replace `query()` and `batch()` with D1 versions, like Lab 8's `src/worker.py` `query()`.
-   Keep the same return shapes: rows as dicts, writes as `{"changes": meta.changes, "last_id": meta.last_row_id}`,
-   and `batch()` → `DB.batch([...])`. Turn D1 constraint errors into `db.IntegrityError`.
-2. **`security.py`:** the hash format matches Lab 8's worker exactly (`pbkdf2:sha256:100000$salt$hash`).
-   If `hashlib.pbkdf2_hmac` is slow on Workers, swap in Lab 8's Web Crypto `password_hash()`.
-   Existing hashes keep working either way.
-3. **Entry point:** add `src/worker.py` with `from app import app` and `Default = wsgi.entrypoint(app)`.
-   `public/` is already the assets folder. Sessions use Flask's signed cookie: set the `SESSION_SECRET` secret.
-4. **Database:** `wrangler d1 execute <db> --remote --file=migrations/0001_initial.sql`, then
-   `python seed.py --sql dev/seed.sql` and run that file once on the empty database.
+With Node, Wrangler, and uv installed, run from the repository root:
+
+```sh
+wrangler d1 migrations apply DB --remote
+uv run pywrangler deploy
+```
+
+Set the `SESSION_SECRET` Worker secret once, using a securely generated value.
+Changing this secret will sign existing users out.
+
+```sh
+openssl rand -hex 32 | wrangler secret put SESSION_SECRET
+```
+
+Upload the frontend from the directory that contains the Pages configuration
+and Functions:
+
+```sh
+cd pages
+wrangler pages deploy ../public --project-name intramural-tournament --branch main --force
+```
+
+Use the local seed data for demos on your machine. For a fresh public deployment,
+the first admin should create a personal account through the site. Verify their
+username before promoting that user in D1.
