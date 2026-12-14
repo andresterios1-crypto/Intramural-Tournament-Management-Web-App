@@ -14,8 +14,40 @@ schedules games, publishes brackets, and confirms official results.
 | Team captain | `captain`, `captain2` | `Password` | Open a team you captain to manage its roster and report scores for its games. |
 | Player | `player`, `player2` | `Password` | Open **My Teams** to see your rosters, upcoming games, and results. |
 
-These credentials are for the isolated demo workspace. It has its own Pages site, API Worker, and D1 database,
-with one administrator. Captain access is scoped to the team the account captains.
+These published credentials are for the isolated demo workspace, which has its own Pages site,
+API Worker, and D1 database. Captain access is scoped to the team the account captains.
+
+## Password hashing demo for CSE 108
+
+The four captain and player accounts above share the login password `Password`.
+Each account gets its own random 16-byte salt. The app derives a 256-bit password hash with
+PBKDF2-SHA256 and 100,000 iterations. D1 stores the algorithm, iteration count, salt, and
+digest together in `user.password_hash` using the format `pbkdf2:sha256:100000$<salt>$<digest>`.
+At sign-in, the Flask Worker uses the stored salt to recompute the digest and checks it with
+`hmac.compare_digest`. See [`security.py`](security.py) and [`app.py`](app.py).
+
+### Show the stored values in Cloudflare
+
+1. Open **intramural-tournament-demo** and select **Console**.
+   [Cloudflare D1 dashboard](https://dash.cloudflare.com/?to=/:account/workers/d1)
+2. Run the query below to see the four published accounts with their salts and digests
+   in separate columns. [View definition](demo_password_proof.sql)
+
+   ```sql
+   SELECT username, algorithm, iterations, salt, digest
+   FROM demo_password_proof
+   ORDER BY username;
+   ```
+
+3. Compare `captain` and `player`. Both sign in with `Password`, and their salt and digest
+   values are different. To show all four accounts at once, run this query. Each count should be `4`.
+
+   ```sql
+   SELECT COUNT(*) AS accounts,
+          COUNT(DISTINCT salt) AS distinct_salts,
+          COUNT(DISTINCT digest) AS distinct_digests
+   FROM demo_password_proof;
+   ```
 
 ## Run it locally
 
@@ -123,6 +155,8 @@ For a fresh demo database, generate the import with
 `uv run python demo_seed.py /tmp/intramural-demo-seed.sql` from the repository root.
 Import the file with
 `wrangler d1 execute DB --env demo --remote --file /tmp/intramural-demo-seed.sql`.
+Install the class walkthrough view with
+`wrangler d1 execute DB --env demo --remote --file demo_password_proof.sql`.
 
 Use the local seed data for demos on your machine. For a fresh public deployment,
 the first admin should create a personal account through the site. Verify their
