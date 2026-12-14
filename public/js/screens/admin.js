@@ -1,8 +1,8 @@
-// Admin: sports, tournaments (with organizers) and users
+// Admin: sports, tournaments, teams, organizers, and users
 
 Screens.admin = async function () {
-  const [sports, tournaments, users] = await Promise.all([
-    api('/api/admin/sports'), api('/api/admin/tournaments'), api('/api/admin/users'),
+  const [sports, tournaments, teams, users] = await Promise.all([
+    api('/api/admin/sports'), api('/api/admin/tournaments'), api('/api/admin/teams'), api('/api/admin/users'),
   ]);
   const redraw = () => go('#/admin');
   const act = async (call, message) => { if (await attempt(call, message)) redraw(); };
@@ -66,6 +66,12 @@ Screens.admin = async function () {
     ];
   });
 
+  const teamRows = teams.map(t => [
+    el('a', { href: '#/team/' + t.id }, t.name),
+    el('a', { href: '#/manage/' + t.tournament_id }, t.tournament),
+    t.sport, t.captain, `${t.players}/${t.max_roster}`, badge(t.status),
+  ]);
+
   // --- users ---
   const userRows = users.map(u => [u.name, u.username,
     el('label', { className: 'actions' },
@@ -78,6 +84,10 @@ Screens.admin = async function () {
     card(el('h3', {}, 'Create a tournament'), newTournament),
     card(el('h3', {}, 'Tournaments'),
       el('div', { className: 'table-scroll' }, table(['Name', 'Sport', 'Status', 'Teams', 'Organizers', ''], tournamentRows))),
+    card(el('h3', {}, 'Teams'),
+      teamRows.length
+        ? el('div', { className: 'table-scroll' }, table(['Team', 'Tournament', 'Sport', 'Captain', 'Roster', 'Status'], teamRows))
+        : emptyNote('No teams have registered yet.')),
     card(el('h3', {}, 'Sports'),
       el('div', { className: 'table-scroll' }, table(['Sport', 'Roster size', 'Tournaments', ''], sportRows)), newSport),
     card(el('h3', {}, 'Users'), el('div', { className: 'table-scroll' }, table(['Name', 'Username', ''], userRows))));

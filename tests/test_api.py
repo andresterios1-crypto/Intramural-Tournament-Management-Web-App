@@ -56,6 +56,19 @@ class WorkflowTests(unittest.TestCase):
         c = client("alex")
         self.ok(c.post("/api/teams/1/invite/reset", data="x"), 415)
 
+    def test_admin_can_list_registered_teams_across_sports(self):
+        self.ok(client().get("/api/admin/teams"), 401)
+        for username in ("tgarcia", "alex", "jordan"):
+            self.ok(client(username).get("/api/admin/teams"), 403)
+        teams = {team["name"]: team for team in self.ok(client("admin").get("/api/admin/teams"))}
+        self.assertEqual(teams["Spike Squad"], {
+            "id": 1, "name": "Spike Squad", "status": "approved", "tournament_id": 1,
+            "tournament": "Fall Volleyball Classic", "sport": "Volleyball", "captain": "Alex Rivera",
+            "max_roster": 8, "players": 4,
+        })
+        self.assertEqual(teams["Late Kickoff"]["status"], "pending")
+        self.assertEqual(teams["Late Kickoff"]["sport"], "Soccer")
+
     # ---------- the 6-step workflow from the project prompt ----------
 
     def test_full_workflow(self):

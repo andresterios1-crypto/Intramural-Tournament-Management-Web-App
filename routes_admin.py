@@ -1,4 +1,4 @@
-"""Admin routes: manage sports, create tournaments, assign organizers, manage users.
+"""Admin routes for sports, tournaments, teams, organizers, and users.
 
 Lab 8 used Flask-Admin for this. Flask-Admin needs SQLAlchemy, which can't run
 on Cloudflare Workers, so these are plain JSON routes like Lab 8's worker version.
@@ -87,6 +87,19 @@ def delete_sport(sport_id):
     if not result["changes"]:
         return {"error": "Sport not found"}, 404
     return {"ok": True}
+
+
+# ---------------- teams ----------------
+
+@admin_bp.get("/teams")
+@admin_required
+def list_teams():
+    return query("""SELECT tm.id, tm.name, tm.status, t.id AS tournament_id, t.name AS tournament,
+                           s.name AS sport, u.name AS captain, s.max_roster,
+                           (SELECT COUNT(*) FROM team_member WHERE team_id=tm.id) AS players
+                    FROM team tm JOIN tournament t ON t.id=tm.tournament_id
+                    JOIN sport s ON s.id=t.sport_id JOIN user u ON u.id=tm.captain_user_id
+                    ORDER BY t.name COLLATE NOCASE, tm.name COLLATE NOCASE, tm.id""")
 
 
 # ---------------- tournaments ----------------
