@@ -12,6 +12,9 @@ const ROUTES = [
   [/^#\/my$/, 'my'],
   [/^#\/manage\/(\d+)$/, 'manage', ['id']],
   [/^#\/admin$/, 'admin'],
+  [/^#\/admin\/(teams|sports|users)$/, 'admin', ['section']],
+  [/^#\/admin\/(tournaments)\/(\d+)(?:\/(overview|teams|organizers|settings))?$/, 'admin',
+    ['section', 'id', 'view']],
 ];
 
 const screenBox = document.getElementById('screen');
@@ -53,6 +56,7 @@ async function render() {
     return found && { name, params: Object.fromEntries(keys.map((key, i) => [key, found[i + 1]])) };
   }).find(Boolean);
 
+  document.body.classList.toggle('admin-view', match?.name === 'admin' && !!currentUser?.is_admin);
   drawTopBar();
   if (!match) {
     screenBox.replaceChildren(el('div', { className: 'card' }, el('h2', {}, 'Page not found'),

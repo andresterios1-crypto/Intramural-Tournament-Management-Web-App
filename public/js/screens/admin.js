@@ -1,94 +1,304 @@
-// Admin: sports, tournaments, teams, organizers, and users
+// Admin workspace for tournaments, teams, sports, and users.
 
-Screens.admin = async function () {
-  const [sports, tournaments, teams, users] = await Promise.all([
-    api('/api/admin/sports'), api('/api/admin/tournaments'), api('/api/admin/teams'), api('/api/admin/users'),
-  ]);
-  const redraw = () => go('#/admin');
-  const act = async (call, message) => { if (await attempt(call, message)) redraw(); };
+const ADMIN_SECTIONS = {
+  tournaments: 'Tournaments', teams: 'Teams', sports: 'Sports', users: 'Users',
+};
+const ADMIN_TOURNAMENT_VIEWS = {
+  overview: 'Overview', teams: 'Teams', organizers: 'Organizers', settings: 'Settings',
+};
 
-  // --- sports ---
-  const sportRows = sports.map(s => {
-    const name = el('input', { value: s.name, maxlength: 40, 'aria-label': 'Sport name' });
-    const min = el('input', { type: 'number', min: 1, max: 50, value: s.min_roster, className: 'score-input', 'aria-label': 'Min roster' });
-    const max = el('input', { type: 'number', min: 1, max: 50, value: s.max_roster, className: 'score-input', 'aria-label': 'Max roster' });
-    return [name, el('div', { className: 'actions' }, min, '–', max), s.tournaments,
+function adminTournamentPath(id, view = 'overview') {
+  return '#/admin/tournaments/' + id + (view === 'overview' ? '' : '/' + view);
+}
+
+function adminNavLink(href, label, selected) {
+  return el('a', { href, 'aria-current': selected ? 'page' : null }, label);
+}
+
+function adminPanel(title, ...children) {
+  return el('section', { className: 'admin-panel' }, el('h3', {}, title), ...children);
+}
+
+function adminTeamStatus(team) {
+  const label = team.status[0].toUpperCase() + team.status.slice(1);
+  return badge(label, team.status);
+}
+
+function adminTeamCount(count) {
+  return count + (count === 1 ? ' team' : ' teams');
+}
+
+function adminForm(fields, label, save, success, next = () => go(location.hash)) {
+  const feedback = el('p', { className: 'form-error', role: 'alert', hidden: true });
+  const submit = el('button', { type: 'submit', className: 'primary' }, label);
+  const form = el('form', { className: 'stack admin-form', onsubmit: async event => {
+    event.preventDefault();
+    feedback.hidden = true;
+    submit.disabled = true;
+    try {
+      const result = await save(Object.fromEntries(new FormData(form)));
+      if (form.isConnected) {
+        toast(success);
+        form.closest('dialog')?.close();
+        next(result);
+      }
+    } catch (error) {
+      feedback.textContent = error.message;
+      feedback.hidden = false;
+    } finally {
+      submit.disabled = false;
+    }
+  } }, fields, feedback, el('div', { className: 'actions' }, submit));
+  return form;
+}
+
+function openAdminDialog(title, form) {
+  const dialog = el('dialog', { className: 'admin-dialog admin-panel', 'aria-labelledby': 'admin-dialog-title' },
+    el('div', { className: 'admin-heading' },
+      el('h3', { id: 'admin-dialog-title' }, title),
+      el('button', { type: 'button', onclick: () => dialog.close() }, 'Cancel')),
+    form);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  document.querySelector('.admin-workspace').append(dialog);
+  dialog.showModal();
+}
+
+async function adminAction(button, save, success, next = () => go(location.hash)) {
+  const start = location.hash;
+  button.disabled = true;
+  try {
+    if (await attempt(save, success) && location.hash === start) next();
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function adminTournamentForm(sports, tournament) {
+  const locked = ['published', 'finished'].includes(tournament?.status);
+  const name = el('input', { name: 'name', value: tournament?.name, required: true, maxlength: 60 });
+  const sport = el('select', { name: 'sport_id', required: true, disabled: locked },
+    sports.map(s => el('option', { value: s.id, selected: s.id === tournament?.sport_id }, s.name)));
+  const size = el('select', { name: 'bracket_size', disabled: locked },
+    [4, 8].map(n => el('option', { value: n, selected: n === tournament?.bracket_size }, n + ' teams')));
+  const description = el('textarea', { name: 'description', maxlength: 500, rows: 3 }, tournament?.description);
+  const fields = [
+    el('label', {}, 'Tournament name', name),
+    el('div', { className: 'admin-form-pair' },
+      el('label', {}, 'Sport', sport), el('label', {}, 'Bracket size', size)),
+    locked ? emptyNote('Sport and bracket size are locked after publishing.') : null,
+    el('label', {}, 'Location (optional)',
+      el('input', { name: 'location', value: tournament?.location, maxlength: 60 })),
+    el('label', {}, 'Description (optional)', description),
+  ];
+  return adminForm(fields, tournament ? 'Save changes' : 'Create tournament', data => {
+    const payload = {
+      ...data,
+      sport_id: Number(sport.value),
+      bracket_size: Number(size.value),
+    };
+    return tournament
+      ? api('/api/admin/tournaments/' + tournament.id, 'PUT', payload)
+      : api('/api/admin/tournaments', 'POST', payload);
+  }, tournament ? 'Tournament saved' : 'Tournament created',
+  result => go(tournament ? location.hash : adminTournamentPath(result.id)));
+}
+
+function adminTournamentList(tournaments, sports, selected) {
+  const results = el('div', { className: 'admin-tournament-results' });
+  const search = el('input', { type: 'search', placeholder: 'Search tournaments…',
+    'aria-label': 'Search tournaments', oninput: showMatches });
+  function showMatches() {
+    const term = search.value.trim().toLowerCase();
+    const matches = tournaments.filter(t =>
+      [t.name, t.sport, t.location].some(value => value?.toLowerCase().includes(term)));
+    results.replaceChildren(...(matches.length ? matches.map(t => el('a', {
+      href: adminTournamentPath(t.id), className: 'admin-tournament-item',
+      'aria-current': t.id === selected?.id ? 'page' : null,
+    },
+      el('span', { className: 'admin-tournament-name' }, t.name),
+      el('span', { className: 'admin-subtle' }, t.sport + ' · ' + adminTeamCount(t.teams)),
+      badge(STATUS_LABEL[t.status], t.status),
+      el('span', { className: 'admin-chevron', 'aria-hidden': 'true' }, '›')))
+      : [emptyNote(tournaments.length ? 'No tournaments match that search.' : 'No tournaments yet.')]));
+  }
+  showMatches();
+  const create = sports.length
+    ? el('button', { type: 'button', className: 'primary', onclick: () =>
+      openAdminDialog('Create tournament', adminTournamentForm(sports)) }, '+ Create tournament')
+    : el('a', { href: '#/admin/sports' }, 'Add a sport first');
+  return el('section', { className: 'admin-tournament-list', 'aria-label': 'Tournament list' },
+    el('div', { className: 'admin-heading' }, el('h2', {}, 'Tournaments'), create),
+    tournaments.length ? search : null, results);
+}
+
+function adminOrganizers(tournament) {
+  const path = '/api/admin/tournaments/' + tournament.id + '/organizers';
+  const assign = () => openAdminDialog('Assign organizer', adminForm(
+    el('label', {}, 'Organizer username',
+      el('input', { name: 'username', autocomplete: 'off', required: true, maxlength: 30 })),
+    'Assign organizer', data => api(path, 'POST', data), 'Organizer assigned'));
+
+  const organizers = tournament.organizers.map(user => el('li', { className: 'admin-summary-row' },
+    el('div', {},
+      el('strong', {}, user.name), el('span', { className: 'admin-subtle' }, '@' + user.username)),
+    el('button', { type: 'button', 'aria-label': 'Remove organizer ' + user.name, onclick: event =>
+      adminAction(event.currentTarget, () => api(path + '/' + user.id, 'DELETE'), 'Organizer removed') }, 'Remove')));
+  return adminPanel('Organizers',
+    organizers.length ? el('ul', { className: 'admin-summary-list' }, organizers) : emptyNote('No organizers assigned.'),
+    el('button', { type: 'button', className: 'admin-outline', onclick: assign }, '+ Assign organizer'));
+}
+
+function adminTeamCards(teams, showTournament) {
+  if (!teams.length) return emptyNote('No teams have registered yet.');
+  return el('div', { className: 'admin-card-grid' }, teams.map(team =>
+    el('article', { className: 'admin-panel' },
+      el('div', { className: 'admin-heading' },
+        el('h3', {}, el('a', { href: '#/team/' + team.id }, team.name)), adminTeamStatus(team)),
+      showTournament ? el('p', { className: 'admin-team-tournament' },
+        el('a', { href: adminTournamentPath(team.tournament_id) }, team.tournament),
+        el('span', { className: 'admin-subtle' }, team.sport)) : null,
+      el('dl', { className: 'admin-team-facts' },
+        el('div', {}, el('dt', {}, 'Captain'), el('dd', {}, team.captain)),
+        el('div', {}, el('dt', {}, 'Roster'), el('dd', {}, team.players + ' / ' + team.max_roster))))));
+}
+
+function adminTournamentDetails(tournament, teams, sports, view) {
+  const root = { className: 'admin-detail', 'aria-label': 'Tournament details' };
+  if (!tournament) return el('section', root, el('h2', {}, 'No tournament selected'),
+    emptyNote('Create a tournament to manage its teams and organizers here.'));
+
+  const header = el('header', { className: 'admin-detail-header' },
+    el('h2', {}, tournament.name),
+    el('div', { className: 'admin-detail-meta' },
+      el('div', {}, tournament.sport, el('span', { 'aria-hidden': 'true' }, '·'), adminTeamCount(tournament.teams)),
+      badge(STATUS_LABEL[tournament.status], tournament.status)),
+    el('nav', { className: 'admin-tournament-tabs', 'aria-label': 'Tournament' },
+      Object.entries(ADMIN_TOURNAMENT_VIEWS).map(([key, label]) =>
+        adminNavLink(adminTournamentPath(tournament.id, key), label, key === view))));
+
+  let content;
+  switch (view) {
+    case 'teams':
+      content = el('div', {},
+        el('div', { className: 'admin-heading' }, el('h3', {}, 'Registered teams'),
+          el('a', { className: 'button admin-outline', href: '#/manage/' + tournament.id }, 'Manage entries')),
+        adminTeamCards(teams, false));
+      break;
+    case 'organizers':
+      content = adminOrganizers(tournament);
+      break;
+    case 'settings':
+      content = el('div', { className: 'admin-content-stack' },
+        adminPanel('Tournament details', adminTournamentForm(sports, tournament)),
+        adminPanel('Delete tournament',
+          el('p', { className: 'admin-subtle' }, 'Deleting this tournament also deletes its teams and games.'),
+          el('button', { type: 'button', className: 'danger', onclick: event => {
+            if (confirm('Delete ' + tournament.name + '? Its teams and games are deleted too.')) {
+              adminAction(event.currentTarget, () => api('/api/admin/tournaments/' + tournament.id, 'DELETE'),
+                'Tournament deleted', () => go('#/admin'));
+            }
+          } }, 'Delete tournament')));
+      break;
+    default:
+      content = el('div', { className: 'admin-content-stack' },
+        el('div', { className: 'admin-overview-grid' },
+          adminPanel('Teams (' + teams.length + ')', teams.length ? el('ul', { className: 'admin-summary-list' },
+            teams.map(team => el('li', { className: 'admin-summary-row' },
+              el('a', { href: '#/team/' + team.id }, team.name), adminTeamStatus(team))))
+            : emptyNote('No teams have registered yet.')),
+          adminPanel('Rosters', teams.length ? el('ul', { className: 'admin-summary-list' },
+            teams.map(team => el('li', { className: 'admin-summary-row' },
+              el('span', {}, team.name), el('span', { className: 'admin-roster-count' },
+                team.players + ' / ' + team.max_roster))))
+            : emptyNote('Roster sizes will appear here.'))),
+        adminOrganizers(tournament),
+        el('div', { className: 'admin-overview-links' },
+          el('a', { href: '#/t/' + tournament.id }, 'View tournament'),
+          el('a', { href: '#/manage/' + tournament.id }, 'Manage tournament')));
+  }
+  return el('section', root, header, content);
+}
+
+function adminSportForm(sport) {
+  return adminForm([
+    el('label', {}, 'Sport name', el('input', { name: 'name', value: sport?.name, required: true, maxlength: 40 })),
+    el('div', { className: 'admin-form-pair' },
+      el('label', {}, 'Minimum roster', el('input', { name: 'min_roster', type: 'number', min: 1, max: 50,
+        value: sport?.min_roster, required: true })),
+      el('label', {}, 'Maximum roster', el('input', { name: 'max_roster', type: 'number', min: 1, max: 50,
+        value: sport?.max_roster, required: true }))),
+  ], sport ? 'Save changes' : 'Add sport', data => api(
+    sport ? '/api/admin/sports/' + sport.id : '/api/admin/sports', sport ? 'PUT' : 'POST', data),
+  sport ? 'Sport saved' : 'Sport added');
+}
+
+function adminSports(sports) {
+  const add = el('button', { type: 'button', className: 'primary', onclick: () =>
+    openAdminDialog('Add sport', adminSportForm()) }, '+ Add sport');
+  return el('section', { className: 'admin-detail admin-directory' },
+    el('div', { className: 'admin-heading' }, el('h2', {}, 'Sports'), add),
+    sports.length ? el('div', { className: 'admin-card-grid' }, sports.map(sport => el('article', { className: 'admin-panel' },
+      el('h3', {}, sport.name),
+      el('dl', { className: 'admin-team-facts' },
+        el('div', {}, el('dt', {}, 'Roster size'), el('dd', {}, sport.min_roster + '–' + sport.max_roster)),
+        el('div', {}, el('dt', {}, 'Tournaments'), el('dd', {}, sport.tournaments))),
       el('div', { className: 'actions' },
-        el('button', { className: 'small', onclick: () => act(() => api('/api/admin/sports/' + s.id, 'PUT',
-          { name: name.value, min_roster: Number(min.value), max_roster: Number(max.value) }), 'Sport saved') }, 'Save'),
-        el('button', { className: 'small danger', onclick: () => {
-          if (confirm(`Delete ${s.name}?`)) act(() => api('/api/admin/sports/' + s.id, 'DELETE'), 'Sport deleted');
-        } }, 'Delete'))];
-  });
-  const newSport = el('form', { className: 'inline-form', onsubmit: e => {
-    e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.target));
-    act(() => api('/api/admin/sports', 'POST', { name: f.name, min_roster: Number(f.min), max_roster: Number(f.max) }), 'Sport added');
-  } },
-    el('input', { name: 'name', placeholder: 'New sport', required: true, maxlength: 40 }),
-    el('input', { name: 'min', type: 'number', min: 1, max: 50, placeholder: 'Min', required: true, className: 'score-input' }),
-    el('input', { name: 'max', type: 'number', min: 1, max: 50, placeholder: 'Max', required: true, className: 'score-input' }),
-    el('button', { className: 'primary' }, 'Add sport'));
+        el('button', { type: 'button', className: 'admin-outline', onclick: () =>
+          openAdminDialog('Edit sport', adminSportForm(sport)) }, 'Edit sport'),
+        el('button', { type: 'button', className: 'danger', onclick: event => {
+          if (confirm('Delete ' + sport.name + '?'))
+            adminAction(event.currentTarget, () => api('/api/admin/sports/' + sport.id, 'DELETE'), 'Sport deleted');
+        } }, 'Delete'))))) : emptyNote('No sports yet.'));
+}
 
-  // --- tournaments ---
-  const sportSelect = () => el('select', { name: 'sport_id', required: true },
-    sports.map(s => el('option', { value: s.id }, s.name)));
-  const newTournament = el('form', { className: 'stack', onsubmit: async e => {
-    e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.target));
-    act(() => api('/api/admin/tournaments', 'POST', { ...f, sport_id: Number(f.sport_id), bracket_size: Number(f.bracket_size) }),
-        'Tournament created. Now assign an organizer.');
-  } },
-    el('div', { className: 'inline-form' },
-      el('input', { name: 'name', placeholder: 'Tournament name', required: true, maxlength: 60 }),
-      sportSelect(),
-      el('select', { name: 'bracket_size' }, el('option', { value: 4 }, '4 teams'), el('option', { value: 8 }, '8 teams'))),
-    el('input', { name: 'location', placeholder: 'Location (optional)', maxlength: 60 }),
-    el('textarea', { name: 'description', placeholder: 'Description (optional)', maxlength: 500, rows: 2 }),
-    el('button', { className: 'primary' }, 'Create tournament'));
+function adminUsers(users) {
+  return el('section', { className: 'admin-detail admin-directory' }, el('h2', {}, 'Users'),
+    el('div', { className: 'admin-card-grid' }, users.map(user => el('article', { className: 'admin-panel admin-user' },
+      el('div', {}, el('h3', {}, user.name), el('span', { className: 'admin-subtle' }, '@' + user.username)),
+      el('label', { className: 'actions' },
+        el('input', { type: 'checkbox', checked: !!user.is_admin, disabled: user.id === currentUser.id,
+          'aria-label': 'Admin access for ' + user.name, onchange: async event => {
+            const input = event.currentTarget;
+            input.disabled = true;
+            const result = await attempt(() => api('/api/admin/users/' + user.id, 'PUT', { is_admin: input.checked }),
+              'Admin access saved');
+            if (!result) input.checked = !input.checked;
+            input.disabled = false;
+          } }), 'Admin')))));
+}
 
-  const tournamentRows = tournaments.map(t => {
-    const who = el('input', { placeholder: 'username', maxlength: 30, 'aria-label': 'Organizer username' });
-    return [
-      el('a', { href: '#/t/' + t.id }, t.name), t.sport, badge(STATUS_LABEL[t.status], t.status), t.teams,
-      el('div', {},
-        t.organizers.map(o => el('div', { className: 'actions' }, o.name,
-          el('button', { className: 'small', 'aria-label': 'Remove organizer ' + o.name, onclick: () =>
-            act(() => api(`/api/admin/tournaments/${t.id}/organizers/${o.id}`, 'DELETE'), 'Organizer removed') }, 'Remove'))),
-        el('form', { className: 'actions', onsubmit: e => {
-          e.preventDefault();
-          act(() => api(`/api/admin/tournaments/${t.id}/organizers`, 'POST', { username: who.value }), 'Organizer assigned');
-        } }, who, el('button', { className: 'small primary' }, 'Assign'))),
-      el('button', { className: 'small danger', onclick: () => {
-        if (confirm(`Delete ${t.name}? Its teams and games are deleted too.`))
-          act(() => api('/api/admin/tournaments/' + t.id, 'DELETE'), 'Tournament deleted');
-      } }, 'Delete'),
-    ];
-  });
+Screens.admin = async function ({ section = 'tournaments', id, view = 'overview' }) {
+  if (!currentUser.is_admin) return card(el('h2', {}, 'Admin access required'),
+    el('a', { href: '#/tournaments' }, 'Back to tournaments'));
 
-  const teamRows = teams.map(t => [
-    el('a', { href: '#/team/' + t.id }, t.name),
-    el('a', { href: '#/manage/' + t.tournament_id }, t.tournament),
-    t.sport, t.captain, `${t.players}/${t.max_roster}`, badge(t.status),
-  ]);
+  const sidebar = el('aside', { className: 'admin-sidebar' }, el('h2', {}, 'Admin'),
+    el('nav', { 'aria-label': 'Admin' }, Object.entries(ADMIN_SECTIONS).map(([key, label]) =>
+      adminNavLink(key === 'tournaments' ? '#/admin' : '#/admin/' + key, label, key === section))));
 
-  // --- users ---
-  const userRows = users.map(u => [u.name, u.username,
-    el('label', { className: 'actions' },
-      el('input', { type: 'checkbox', checked: !!u.is_admin, disabled: u.id === currentUser.id,
-        onchange: e => act(() => api('/api/admin/users/' + u.id, 'PUT', { is_admin: e.target.checked }), 'Saved') }),
-      'Admin')]);
-
-  return el('div', {},
-    el('h2', {}, 'Admin'),
-    card(el('h3', {}, 'Create a tournament'), newTournament),
-    card(el('h3', {}, 'Tournaments'),
-      el('div', { className: 'table-scroll' }, table(['Name', 'Sport', 'Status', 'Teams', 'Organizers', ''], tournamentRows))),
-    card(el('h3', {}, 'Teams'),
-      teamRows.length
-        ? el('div', { className: 'table-scroll' }, table(['Team', 'Tournament', 'Sport', 'Captain', 'Roster', 'Status'], teamRows))
-        : emptyNote('No teams have registered yet.')),
-    card(el('h3', {}, 'Sports'),
-      el('div', { className: 'table-scroll' }, table(['Sport', 'Roster size', 'Tournaments', ''], sportRows)), newSport),
-    card(el('h3', {}, 'Users'), el('div', { className: 'table-scroll' }, table(['Name', 'Username', ''], userRows))));
+  let content;
+  switch (section) {
+    case 'teams':
+      content = el('section', { className: 'admin-detail admin-directory' }, el('h2', {}, 'Teams'),
+        adminTeamCards(await api('/api/admin/teams'), true));
+      break;
+    case 'sports':
+      content = adminSports(await api('/api/admin/sports'));
+      break;
+    case 'users':
+      content = adminUsers(await api('/api/admin/users'));
+      break;
+    default: {
+      const [tournaments, sports, teams] = await Promise.all([
+        api('/api/admin/tournaments'), api('/api/admin/sports'), api('/api/admin/teams'),
+      ]);
+      const selected = id ? tournaments.find(t => t.id === Number(id)) : tournaments[0];
+      content = [adminTournamentList(tournaments, sports, selected),
+        id && !selected
+          ? el('section', { className: 'admin-detail' }, el('h2', {}, 'Tournament not found'),
+            el('a', { href: '#/admin' }, 'Back to tournaments'))
+          : adminTournamentDetails(selected, teams.filter(t => t.tournament_id === selected?.id), sports, view)];
+      break;
+    }
+  }
+  return el('div', { className: 'admin-workspace' + (section === 'tournaments' ? ' admin-split' : '') }, sidebar, content);
 };
