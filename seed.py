@@ -14,12 +14,13 @@ Demo accounts:
 import os
 import sqlite3
 import sys
+from pathlib import Path
 
 from bracket import build_bracket
 from db import BASE_DIR, DB_PATH, connect
 from security import hash_password
 
-SCHEMA = os.path.join(BASE_DIR, "migrations", "0001_initial.sql")
+MIGRATIONS = Path(BASE_DIR) / "migrations"
 
 USERS = [  # (username, name, is_admin)
     ("admin", "Admin User", 1),
@@ -110,8 +111,8 @@ def create_local(path, reset):
         os.remove(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     conn = connect(path)
-    with open(SCHEMA) as f:
-        conn.executescript(f.read())
+    for migration in sorted(MIGRATIONS.glob("*.sql")):
+        conn.executescript(migration.read_text())
     with conn:
         for sql, args in statements():
             conn.execute(sql, args)

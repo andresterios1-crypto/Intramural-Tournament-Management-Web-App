@@ -5,6 +5,14 @@ and follow live brackets. Organizers approve teams, publish brackets and record 
 
 [Open the live demo](https://intramural-tournament.pages.dev)
 
+## Live demo accounts
+
+| Persona | Username | Password | What to try |
+|---|---|---|---|
+| Tournament organizer | `organizer` | `Password` | Open **My Teams** to manage the Demo Volleyball Tournament. |
+| Team captain | `captain` | `Password` | Open **Demo Team** to manage the roster, add provisional players, and copy invite links. |
+| Player | `player` | `Password` | Open **My Teams** to view Demo Team and its games. |
+
 ## Run it locally
 
 ```sh
@@ -13,6 +21,9 @@ uv run --no-dev python seed.py   # creates instance/intramural.db with demo data
 uv run --no-dev python app.py    # http://localhost:8000
 uv run --no-dev python -m unittest discover tests
 ```
+
+For a local database created before provisional players were added, run
+`sqlite3 instance/intramural.db < migrations/0002_provisional_players.sql` to keep your existing data.
 
 Every demo password is `password`.
 
@@ -33,12 +44,15 @@ Every demo password is `password`.
    then as `alex` (same page, player view).
 3. **Invite:** copy Sam's invite link, open it signed out, sign in as `pat` and accept.
 4. **Score fix:** after the final is played, try to change a semifinal winner. It's refused until the final is cleared.
+5. **Provisional player:** as `sam`, add a player to the *Golden Boots* roster by name, with an optional
+   suggested username. Open the private claim link while signed out and choose a password. The player
+   occupies the same roster spot before and after claiming it.
 
 ## How it's built
 
 | Part | Files |
 |---|---|
-| Tables | `migrations/0001_initial.sql` (user, sport, tournament, tournament_organizer, team, team_member, game) |
+| Tables | `migrations/` (users, sports, tournaments, teams, provisional players, and games) |
 | Database access | `db.py`: the only file that talks to SQLite (`query()` and `batch()`) |
 | Passwords | `security.py`: PBKDF2-SHA256, random salt per user, 100,000 iterations |
 | Permissions | `permissions.py`: `is_captain`, `is_member`, `is_organizer`, `admin_required` |

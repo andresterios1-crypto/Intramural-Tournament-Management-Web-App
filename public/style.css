@@ -84,6 +84,9 @@ button.wide { width: 100%; }
 .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .score-input { width: 64px; }
 .form-error { color: #b3261e; min-height: 1.2em; margin: 0; }
+.claim-dialog { width: min(90vw, 480px); margin: auto; }
+.claim-dialog::backdrop { background: #0006; }
+.claim-dialog input { display: block; width: 100%; margin-bottom: 10px; }
 
 /* ---------- login ---------- */
 .login-page { display: flex; justify-content: center; padding-top: 60px; }

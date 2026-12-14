@@ -25,7 +25,7 @@ def manage(tournament_id):
     if not is_organizer(tournament_id):
         return forbidden()
     teams = query("""SELECT t.id, t.name, t.status, t.seed, u.name AS captain,
-                            (SELECT COUNT(*) FROM team_member WHERE team_id=t.id) AS players
+                            (SELECT COUNT(*) FROM team_roster_slot WHERE team_id=t.id) AS players
                      FROM team t JOIN user u ON u.id=t.captain_user_id
                      WHERE t.tournament_id=? ORDER BY t.seed IS NULL, t.seed, t.created_at""", tournament_id)
     return {**tournament, "teams": teams, "games": game_rows("gm.tournament_id=?", tournament_id),
@@ -50,7 +50,7 @@ def set_team_status(team_id):
     if status not in ("pending", "approved", "rejected"):
         return {"error": "Status must be pending, approved or rejected"}, 400
     if status == "approved":
-        players = query("SELECT COUNT(*) AS n FROM team_member WHERE team_id=?", team_id, one=True)["n"]
+        players = query("SELECT COUNT(*) AS n FROM team_roster_slot WHERE team_id=?", team_id, one=True)["n"]
         if players < tournament["min_roster"]:
             return {"error": f"{team['name']} needs at least {tournament['min_roster']} players "
                              f"({players} so far)"}, 400

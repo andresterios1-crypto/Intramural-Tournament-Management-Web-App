@@ -8,6 +8,7 @@ import db
 from bracket import round_name
 from db import query
 from permissions import is_captain, is_member, is_organizer, login_required
+from security import USERNAME, new_claim_link
 
 teams_bp = Blueprint("teams", __name__)
 
@@ -56,10 +57,14 @@ def bracket_view(tournament_id):
     return {"status": tournament["status"], "rounds": rounds, "champion": champion}
 
 
-def members_of(team_id):
-    return query("""SELECT u.id, u.name, u.username, (u.id = t.captain_user_id) AS is_captain
+def roster_of(team_id):
+    return query("""SELECT u.id, u.name, u.username, (u.id = t.captain_user_id) AS is_captain,
+                           0 AS provisional, m.joined_at AS joined_at
                     FROM team_member m JOIN user u ON u.id = m.user_id JOIN team t ON t.id = m.team_id
-                    WHERE m.team_id=? ORDER BY is_captain DESC, m.joined_at""", team_id)
+                    WHERE m.team_id=?
+                    UNION ALL
+                    SELECT id, name, NULL, 0, 1, NULL FROM provisional_player WHERE team_id=?
+                    ORDER BY provisional, is_captain DESC, joined_at, id""", team_id, team_id)
 
 
 # ---------------- browse ----------------
@@ -94,7 +99,7 @@ def tournament_detail(tournament_id):
     my_team = query("""SELECT t.id, t.name, t.status FROM team t JOIN team_member m ON m.team_id=t.id
                        WHERE t.tournament_id=? AND m.user_id=?""", tournament_id, g.user["id"], one=True)
     teams = query("""SELECT t.id, t.name, t.seed, u.name AS captain,
-                            (SELECT COUNT(*) FROM team_member WHERE team_id=t.id) AS players
+                            (SELECT COUNT(*) FROM team_roster_slot WHERE team_id=t.id) AS players
                      FROM team t JOIN user u ON u.id = t.captain_user_id
                      WHERE t.tournament_id=? AND t.status='approved'
                      ORDER BY t.seed IS NULL, t.seed, t.name""", tournament_id)
@@ -160,6 +165,11 @@ def team_page(team_id):
         return {"error": "Team not found"}, 404
     tournament = get_tournament(team["tournament_id"])
     captain = is_captain(team)
+    roster = roster_of(team_id)
+    members = [{key: row[key] for key in ("id", "name", "username", "is_captain")}
+               for row in roster if not row["provisional"]]
+    provisional = [{"id": row["id"], "name": row["name"]} for row in roster if row["provisional"]]
+    show_provisional = provisional and (captain or is_organizer(tournament["id"]))
     return {
         "id": team["id"],
         "name": team["name"],
@@ -168,7 +178,10 @@ def team_page(team_id):
         "tournament": {"id": tournament["id"], "name": tournament["name"], "sport": tournament["sport"],
                        "status": tournament["status"], "min_roster": tournament["min_roster"],
                        "max_roster": tournament["max_roster"]},
-        "members": members_of(team_id),
+        "members": members,
+        "roster_size": len(members) + len(provisional),
+        "provisional_count": len(provisional),
+        "provisional_players": provisional if show_provisional else [],
         "games": game_rows("(gm.team1_id=? OR gm.team2_id=?) AND gm.is_bye=0", team_id, team_id),
         # the page uses these to decide which buttons to show; the routes below check again
         "is_captain": captain,
@@ -213,12 +226,78 @@ def reset_invite(team_id):
 
 # ---------------- invites ----------------
 
+def provisional_roster_error(team):
+    if team["status"] == "rejected":
+        return {"error": "This team was not accepted into the tournament"}, 400
+    if get_tournament(team["tournament_id"])["status"] in LOCKED:
+        return {"error": "Rosters are locked once the bracket is published"}, 400
+    return None
+
+
+@teams_bp.post("/api/teams/<int:team_id>/provisional")
+@login_required
+def add_provisional_player(team_id):
+    team = get_team(team_id)
+    if not is_captain(team):
+        return {"error": "Only the captain can add provisional players"}, 403
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return {"error": "Enter the player's details"}, 400
+    name = str(data.get("name") or "").strip()
+    username = str(data.get("username") or "").strip()
+    if not name or len(name) > 60:
+        return {"error": "Enter the player's name (up to 60 characters)"}, 400
+    if username and not USERNAME.fullmatch(username):
+        return {"error": "Username must be 3-30 letters, numbers or _"}, 400
+
+    code, digest, expires_at = new_claim_link()
+    result = query("""INSERT INTO provisional_player (team_id, name, suggested_username, claim_hash, claim_expires_at)
+                      SELECT t.id, ?, ?, ?, ? FROM team t
+                      JOIN tournament tr ON tr.id=t.tournament_id JOIN sport s ON s.id=tr.sport_id
+                      WHERE t.id=? AND t.status!='rejected' AND tr.status IN ('open', 'closed')
+                        AND (SELECT COUNT(*) FROM team_roster_slot WHERE team_id=t.id) < s.max_roster""",
+                   name, username, digest, expires_at, team_id, write=True)
+    if not result["changes"]:
+        return provisional_roster_error(get_team(team_id) or team) or ({"error": "This team's roster is full"}, 400)
+    return {"id": result["last_id"], "claim_code": code}, 201
+
+
+@teams_bp.post("/api/teams/<int:team_id>/provisional/<int:player_id>/link")
+@login_required
+def replace_claim_link(team_id, player_id):
+    if not is_captain(get_team(team_id)):
+        return {"error": "Only the captain can issue claim links"}, 403
+    code, digest, expires_at = new_claim_link()
+    result = query("""UPDATE provisional_player SET claim_hash=?, claim_expires_at=?
+                      WHERE id=? AND team_id=? AND EXISTS (SELECT 1 FROM team WHERE id=? AND status!='rejected')""",
+                   digest, expires_at, player_id, team_id, team_id, write=True)
+    if not result["changes"]:
+        return {"error": "This provisional player is no longer available"}, 404
+    return {"claim_code": code}
+
+
+@teams_bp.delete("/api/teams/<int:team_id>/provisional/<int:player_id>")
+@login_required
+def remove_provisional_player(team_id, player_id):
+    team = get_team(team_id)
+    if not is_captain(team):
+        return {"error": "Only the captain can remove provisional players"}, 403
+    result = query("""DELETE FROM provisional_player WHERE id=? AND team_id=? AND EXISTS (
+                          SELECT 1 FROM team t JOIN tournament tr ON tr.id=t.tournament_id
+                          WHERE t.id=? AND tr.status IN ('open', 'closed')
+                      )""", player_id, team_id, team_id, write=True)
+    if not result["changes"]:
+        return provisional_roster_error(get_team(team_id) or team) or (
+            {"error": "This provisional player is no longer on the roster"}, 404)
+    return {"ok": True}
+
+
 @teams_bp.get("/api/invites/<code>")
 @login_required
 def invite_preview(code):
     team = query("""SELECT t.id, t.name, t.status, tr.id AS tournament_id, tr.name AS tournament, tr.status AS tournament_status,
                            s.name AS sport, s.max_roster, u.name AS captain,
-                           (SELECT COUNT(*) FROM team_member WHERE team_id=t.id) AS players
+                           (SELECT COUNT(*) FROM team_roster_slot WHERE team_id=t.id) AS players
                     FROM team t JOIN tournament tr ON tr.id=t.tournament_id JOIN sport s ON s.id=tr.sport_id
                     JOIN user u ON u.id=t.captain_user_id WHERE t.invite_code=?""", code, one=True)
     if team is None:
@@ -240,14 +319,17 @@ def accept_invite(code):
                           SELECT t.id, ?, t.tournament_id FROM team t
                           JOIN tournament tr ON tr.id = t.tournament_id
                           JOIN sport s ON s.id = tr.sport_id
-                          WHERE t.id=? AND t.status != 'rejected' AND tr.status IN ('open', 'closed')
-                            AND (SELECT COUNT(*) FROM team_member WHERE team_id=t.id) < s.max_roster""",
-                       g.user["id"], team["id"], write=True)
+                          WHERE t.id=? AND t.invite_code=? AND t.status != 'rejected' AND tr.status IN ('open', 'closed')
+                            AND (SELECT COUNT(*) FROM team_roster_slot WHERE team_id=t.id) < s.max_roster""",
+                       g.user["id"], team["id"], code, write=True)
     except db.IntegrityError:
         if is_member(team["id"]):
             return {"error": "You're already on this team"}, 400
         return {"error": "You're already on another team in this tournament"}, 400
     if not result["changes"]:
+        team = query("SELECT * FROM team WHERE invite_code=?", code, one=True)
+        if team is None:
+            return {"error": "This invite link isn't valid anymore"}, 404
         tournament = get_tournament(team["tournament_id"])
         if team["status"] == "rejected":
             return {"error": "This team was not accepted into the tournament"}, 400
@@ -265,7 +347,7 @@ def my_teams():
     return query("""SELECT t.id, t.name, t.status, tr.id AS tournament_id, tr.name AS tournament,
                            tr.status AS tournament_status, s.name AS sport,
                            (t.captain_user_id = ?) AS is_captain,
-                           (SELECT COUNT(*) FROM team_member WHERE team_id=t.id) AS players
+                           (SELECT COUNT(*) FROM team_roster_slot WHERE team_id=t.id) AS players
                     FROM team_member m JOIN team t ON t.id=m.team_id
                     JOIN tournament tr ON tr.id=t.tournament_id JOIN sport s ON s.id=tr.sport_id
                     WHERE m.user_id=? ORDER BY t.id DESC""", g.user["id"], g.user["id"])

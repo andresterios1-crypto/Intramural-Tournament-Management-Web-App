@@ -96,7 +96,7 @@ def delete_sport(sport_id):
 def list_teams():
     return query("""SELECT tm.id, tm.name, tm.status, t.id AS tournament_id, t.name AS tournament,
                            s.name AS sport, u.name AS captain, s.max_roster,
-                           (SELECT COUNT(*) FROM team_member WHERE team_id=tm.id) AS players
+                           (SELECT COUNT(*) FROM team_roster_slot WHERE team_id=tm.id) AS players
                     FROM team tm JOIN tournament t ON t.id=tm.tournament_id
                     JOIN sport s ON s.id=t.sport_id JOIN user u ON u.id=tm.captain_user_id
                     ORDER BY t.name COLLATE NOCASE, tm.name COLLATE NOCASE, tm.id""")

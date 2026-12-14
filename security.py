@@ -11,10 +11,23 @@ Zach deploys to Cloudflare.
 """
 import hashlib
 import hmac
+import re
 import secrets
 import sys
+from datetime import datetime, timedelta, timezone
 
 ITERATIONS = 100_000
+USERNAME = re.compile(r"[a-zA-Z0-9_]{3,30}")
+
+
+def claim_hash(code):
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
+def new_claim_link():
+    code = secrets.token_urlsafe(32)
+    expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+    return code, claim_hash(code), expires_at.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def hash_password(password, salt=None, iterations=ITERATIONS):

@@ -12,6 +12,7 @@ os.environ["DATABASE_PATH"] = os.path.join(TEMP_DIR, "test.db")  # never touches
 
 import seed  # noqa: E402
 from app import app  # noqa: E402
+from db import connect  # noqa: E402
 
 
 def client(username=None):
@@ -39,7 +40,6 @@ class WorkflowTests(unittest.TestCase):
         self.ok(c.post("/api/signup", json={"username": "newbie", "name": "X", "password": "longpassword"}), 400)
         self.ok(client().post("/api/signup", json={"username": "short", "name": "X", "password": "123"}), 400)
 
-        from db import connect
         conn = connect(os.environ["DATABASE_PATH"])
         hashes = [r[0] for r in conn.execute("SELECT password_hash FROM user WHERE username IN ('alex', 'sam')")]
         conn.close()
@@ -171,6 +171,83 @@ class WorkflowTests(unittest.TestCase):
         for user in ["pat", "logan", "peyton", "sage"]:
             self.ok(client(user).post(f"/api/invites/{code}/accept", json={}))
         self.ok(client("blake").post(f"/api/invites/{code}/accept", json={}), 400)  # full
+
+    def test_provisional_player_counts_for_approval_and_claims_the_same_slot(self):
+        admin, captain, visitor = client("admin"), client("pat"), client()
+        self.ok(admin.post("/api/admin/sports", json={
+            "name": "Doubles", "min_roster": 2, "max_roster": 2,
+        }), 201)
+        sport_id = next(sport["id"] for sport in self.ok(admin.get("/api/sports")) if sport["name"] == "Doubles")
+        tournament_id = self.ok(admin.post("/api/admin/tournaments", json={
+            "name": "Doubles Cup", "sport_id": sport_id, "bracket_size": 4,
+        }), 201)["id"]
+        team_id = self.ok(captain.post(f"/api/tournaments/{tournament_id}/teams", json={"name": "Pairs"}), 201)["id"]
+        path = f"/api/teams/{team_id}"
+        approval = f"/api/org/teams/{team_id}/status"
+        details = {"name": "Taylor Example", "username": "new_player"}
+        self.ok(admin.post(approval, json={"status": "approved"}), 400)
+        self.ok(visitor.post(path + "/provisional", json=details), 401)
+        self.ok(client("alex").post(path + "/provisional", json=details), 403)
+        provision = self.ok(captain.post(path + "/provisional", json=details), 201)
+        claim = "/api/claims/" + provision["claim_code"]
+
+        view = self.ok(captain.get(path))
+        self.assertEqual(view["roster_size"], 2)
+        self.assertEqual(view["provisional_players"], [{"id": provision["id"], "name": details["name"]}])
+        outsider = client("alex")
+        self.assertEqual(self.ok(outsider.get(path))["provisional_players"], [])
+        self.assertEqual(self.ok(admin.get(path))["provisional_count"], 1)
+        self.ok(captain.post(path + "/provisional", json={"name": "Another player"}), 400)
+        self.ok(outsider.post(f"/api/invites/{view['invite_code']}/accept", json={}), 400)
+        self.ok(admin.post(approval, json={"status": "approved"}))
+
+        self.assertEqual(self.ok(visitor.get(claim)), {
+            "name": details["name"], "suggested_username": details["username"],
+            "team": "Pairs", "tournament": "Doubles Cup",
+        })
+        self.ok(outsider.post(claim, json={**details, "password": "claim password"}), 409)
+        self.ok(visitor.post("/api/login", json={"username": details["username"], "password": "claim password"}), 401)
+        self.ok(visitor.post(claim, json={**details, "username": "alex", "password": "claim password"}), 400)
+        self.ok(visitor.get(claim))
+        with connect(os.environ["DATABASE_PATH"]) as conn:
+            conn.execute("UPDATE tournament SET status='published' WHERE id=?", (tournament_id,))
+        self.ok(captain.delete(f"{path}/provisional/{provision['id']}", json={}), 400)
+
+        claimed = self.ok(visitor.post(claim, json={**details, "password": "claim password"}), 201)
+        self.assertEqual(claimed["team_id"], team_id)
+        self.assertEqual(self.ok(visitor.get("/api/me"))["username"], details["username"])
+        view = self.ok(visitor.get(path))
+        self.assertTrue(view["is_member"])
+        self.assertEqual(view["roster_size"], 2)
+        self.assertEqual(view["provisional_count"], 0)
+        self.ok(client().post(claim, json={**details, "username": "another_player", "password": "claim password"}), 404)
+        self.ok(client().post("/api/login", json={"username": details["username"], "password": "claim password"}))
+        with connect(os.environ["DATABASE_PATH"]) as conn:
+            stored = conn.execute("SELECT password_hash FROM user WHERE username=?", (details["username"],)).fetchone()[0]
+        self.assertRegex(stored, r"^pbkdf2:sha256:100000\$[0-9a-f]{32}\$[0-9a-f]{64}$")
+
+    def test_provisional_expiration_replacement_and_removal(self):
+        captain, visitor = client("sam"), client()
+        path = "/api/teams/5/provisional"
+        provision = self.ok(captain.post(path, json={"name": "Pending Player"}), 201)
+        player_path = f"{path}/{provision['id']}"
+        old_claim = "/api/claims/" + provision["claim_code"]
+        self.ok(visitor.get(old_claim))
+        self.ok(client("alex").post(player_path + "/link", json={}), 403)
+        with connect(os.environ["DATABASE_PATH"]) as conn:
+            saved = conn.execute("SELECT claim_hash FROM provisional_player WHERE id=?", (provision["id"],)).fetchone()[0]
+            self.assertNotEqual(saved, provision["claim_code"])
+            conn.execute("UPDATE provisional_player SET claim_expires_at='2000-01-01 00:00:00' WHERE id=?",
+                         (provision["id"],))
+        self.ok(visitor.get(old_claim), 404)
+
+        replacement = self.ok(captain.post(player_path + "/link", json={}))
+        new_claim = "/api/claims/" + replacement["claim_code"]
+        self.ok(visitor.get(old_claim), 404)
+        self.ok(visitor.get(new_claim))
+        self.ok(captain.delete(player_path, json={}))
+        self.ok(visitor.get(new_claim), 404)
+        self.assertEqual(self.ok(captain.get("/api/teams/5"))["roster_size"], 5)
 
 
 if __name__ == "__main__":

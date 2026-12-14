@@ -54,3 +54,56 @@ Screens.login = function () {
       el('div', { className: 'tabs' }, loginTab, signupTab),
       form));
 };
+
+Screens.claim = async function ({ code }) {
+  const path = '/api/claims/' + encodeURIComponent(code);
+  const player = await api(path);
+  const message = el('p', { className: 'form-error', role: 'alert' });
+  const heading = el('h2', {}, `Claim your spot on ${player.team}`);
+  const tournament = el('p', {}, player.tournament);
+  if (currentUser) {
+    const signOut = el('button', { className: 'primary', onclick: async () => {
+      signOut.disabled = true;
+      try {
+        await api('/api/logout', 'POST');
+        currentUser = null;
+        go('#/claim/' + code);
+      } catch (error) {
+        message.textContent = error.message;
+        signOut.disabled = false;
+      }
+    } }, 'Sign out to continue');
+    return el('div', { className: 'narrow' }, card(heading, tournament,
+      el('p', {}, `You're signed in as ${currentUser.username}. Sign out to set up the invited player's login.`),
+      signOut, message));
+  }
+
+  const submit = el('button', { type: 'submit', className: 'primary wide' }, 'Claim account');
+  const form = el('form', { className: 'stack', onsubmit: async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    message.textContent = '';
+    try {
+      const result = await api(path, 'POST', Object.fromEntries(new FormData(form)));
+      currentUser = result.user;
+      sessionStorage.removeItem('afterLogin');
+      history.replaceState(null, '', '#/team/' + result.team_id);
+      render();
+    } catch (error) {
+      message.textContent = error.message;
+      submit.disabled = false;
+    }
+  } },
+    el('label', {}, 'Your name', el('input', {
+      name: 'name', value: player.name, autocomplete: 'name', maxlength: 60, required: true,
+    })),
+    el('label', {}, 'Username', el('input', {
+      name: 'username', value: player.suggested_username, autocomplete: 'username',
+      pattern: '[A-Za-z0-9_]{3,30}', maxlength: 30, required: true,
+    })),
+    el('label', {}, 'Password (at least 8 characters)', el('input', {
+      name: 'password', type: 'password', autocomplete: 'new-password', minlength: 8, required: true,
+    })),
+    message, submit);
+  return el('div', { className: 'narrow' }, card(heading, tournament, form));
+};

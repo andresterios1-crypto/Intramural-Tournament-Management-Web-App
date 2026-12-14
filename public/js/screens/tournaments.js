@@ -36,7 +36,7 @@ Screens.tournament = async function ({ id }, keepAlive) {
   } else if (t.status === 'open') {
     const nameInput = el('input', { placeholder: 'Team name', maxlength: 40, required: true });
     teamBox = card(el('h3', {}, 'Register a team'),
-      el('p', { className: 'muted' }, `You'll be the captain. Invite ${t.min_roster}–${t.max_roster} players with your team's link.`),
+      el('p', { className: 'muted' }, `You'll be the captain. Your roster needs ${t.min_roster}–${t.max_roster} players, including you. You can invite teammates or reserve spots for them after creating the team.`),
       el('form', { className: 'inline-form', onsubmit: async e => {
         e.preventDefault();
         const team = await attempt(() => api(`/api/tournaments/${id}/teams`, 'POST', { name: nameInput.value }),

@@ -1,8 +1,10 @@
 // Picks which screen to show from the address bar (#/team/5 -> Screens.team({id: '5'}))
 // and draws the top bar.
 
+const CLAIM_ROUTE = /^#\/claim\/([\w-]{43})$/;
 const ROUTES = [
   [/^#\/login$/, 'login'],
+  [CLAIM_ROUTE, 'claim', ['code']],
   [/^#\/tournaments(\?.*)?$/, 'tournaments'],
   [/^#\/t\/(\d+)$/, 'tournament', ['id']],
   [/^#\/team\/(\d+)$/, 'team', ['id']],
@@ -35,7 +37,7 @@ async function render() {
   timers = [];
 
   let hash = location.hash || '#/tournaments';
-  if (!currentUser && hash !== '#/login') {
+  if (!currentUser && hash !== '#/login' && !CLAIM_ROUTE.test(hash)) {
     // remember invite links etc. so we go there after signing in
     sessionStorage.setItem('afterLogin', hash);
     hash = '#/login';
@@ -64,9 +66,10 @@ async function render() {
     const view = await Screens[match.name](match.params, keepAlive);
     if (thisDraw === drawCount) screenBox.replaceChildren(view);
   } catch (error) {
-    if (thisDraw === drawCount && currentUser) {
+    if (thisDraw === drawCount && (currentUser || match.name === 'claim')) {
       screenBox.replaceChildren(el('div', { className: 'card' }, el('h2', {}, 'Something went wrong'),
-        el('p', {}, error.message), el('a', { href: '#/tournaments' }, 'Back to tournaments')));
+        el('p', {}, error.message), currentUser ? el('a', { href: '#/tournaments' }, 'Back to tournaments')
+          : el('a', { href: '#/login' }, 'Sign in')));
     }
   }
   window.scrollTo(0, 0);
