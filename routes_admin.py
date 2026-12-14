@@ -1,4 +1,4 @@
-"""Admin routes for sports, tournaments, teams, organizers, and users.
+"""Admin routes for sports, tournaments, teams, and users.
 
 Lab 8 used Flask-Admin for this. Flask-Admin needs SQLAlchemy, which can't run
 on Cloudflare Workers, so these are plain JSON routes like Lab 8's worker version.
@@ -108,14 +108,10 @@ def list_teams():
 @admin_bp.get("/tournaments")
 @admin_required
 def list_tournaments():
-    rows = query("""SELECT t.id, t.name, t.location, t.description, t.bracket_size, t.status, t.sport_id,
+    return query("""SELECT t.id, t.name, t.location, t.description, t.bracket_size, t.status, t.sport_id,
                            s.name AS sport,
                            (SELECT COUNT(*) FROM team WHERE tournament_id=t.id) AS teams
                     FROM tournament t JOIN sport s ON s.id=t.sport_id ORDER BY t.id DESC""")
-    for row in rows:
-        row["organizers"] = query("""SELECT u.id, u.name, u.username FROM tournament_organizer o
-                                     JOIN user u ON u.id=o.user_id WHERE o.tournament_id=?""", row["id"])
-    return rows
 
 
 def tournament_values():
@@ -172,33 +168,29 @@ def update_tournament(tournament_id):
 @admin_bp.delete("/tournaments/<int:tournament_id>")
 @admin_required
 def delete_tournament(tournament_id):
-    # teams, members, games and organizer links are removed with it (ON DELETE CASCADE)
+    # Teams, roster spots and games are removed with it by their foreign keys.
     result = query("DELETE FROM tournament WHERE id=?", tournament_id, write=True)
     if not result["changes"]:
         return {"error": "Tournament not found"}, 404
     return {"ok": True}
 
 
-@admin_bp.post("/tournaments/<int:tournament_id>/organizers")
+@admin_bp.put("/teams/<int:team_id>/captain")
 @admin_required
-def add_organizer(tournament_id):
-    username = str(body().get("username", "")).strip()
-    user = query("SELECT id FROM user WHERE username=?", username, one=True)
-    if user is None:
-        return {"error": f"No user named {username}"}, 404
-    try:
-        query("INSERT INTO tournament_organizer (tournament_id, user_id) VALUES (?, ?)",
-              tournament_id, user["id"], write=True)
-    except db.IntegrityError:
-        return {"error": "Already an organizer, or the tournament doesn't exist"}, 400
-    return {"ok": True}, 201
-
-
-@admin_bp.delete("/tournaments/<int:tournament_id>/organizers/<int:user_id>")
-@admin_required
-def remove_organizer(tournament_id, user_id):
-    query("DELETE FROM tournament_organizer WHERE tournament_id=? AND user_id=?",
-          tournament_id, user_id, write=True)
+def transfer_captaincy(team_id):
+    data = body()
+    user_id = data.get("user_id") if isinstance(data, dict) else None
+    if type(user_id) is not int or user_id <= 0:
+        return {"error": "Choose an active teammate"}, 400
+    result = query("""UPDATE team SET captain_user_id=?
+                      WHERE id=? AND EXISTS (
+                          SELECT 1 FROM team_member m JOIN user u ON u.id=m.user_id
+                          WHERE m.team_id=team.id AND m.user_id=? AND u.is_disabled=0
+                      )""", user_id, team_id, user_id, write=True)
+    if not result["changes"]:
+        if not query("SELECT 1 FROM team WHERE id=?", team_id, one=True):
+            return {"error": "Team not found"}, 404
+        return {"error": "Choose an active member of this team"}, 400
     return {"ok": True}
 
 
@@ -209,7 +201,6 @@ def remove_organizer(tournament_id, user_id):
 def list_users():
     # never send password hashes to the browser
     return query("""SELECT u.id, u.username, u.name, u.is_admin, u.is_disabled, u.created_at,
-                           EXISTS (SELECT 1 FROM tournament_organizer WHERE user_id=u.id) AS is_organizer,
                            EXISTS (SELECT 1 FROM team WHERE captain_user_id=u.id) AS is_captain,
                            EXISTS (SELECT 1 FROM team_member m JOIN team t ON t.id=m.team_id
                                    WHERE m.user_id=u.id AND t.captain_user_id!=u.id) AS is_player

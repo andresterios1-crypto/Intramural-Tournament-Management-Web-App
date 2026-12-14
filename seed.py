@@ -5,8 +5,7 @@
     python seed.py --sql dev/seed.sql    write the demo data as SQL for Cloudflare D1
 
 Demo accounts:
-    admin    - admin: manages sports, tournaments and organizers
-    tgarcia  - organizer of both tournaments
+    admin    - admin: manages sports, tournaments and results
     alex     - captain of Spike Squad (volleyball) AND a regular player on Golden Boots (soccer)
     sam      - captain of Golden Boots (soccer)
     pat      - on no teams: use them to accept an invite link during the demo
@@ -24,7 +23,6 @@ MIGRATIONS = Path(BASE_DIR) / "migrations"
 
 USERS = [  # (username, name, is_admin)
     ("admin", "Admin User", 1),
-    ("tgarcia", "Taylor Garcia", 0),
     ("alex", "Alex Rivera", 0),
     ("sam", "Sam Lee", 0),
     ("pat", "Pat Kim", 0),
@@ -82,7 +80,6 @@ def statements():
     for t in TOURNAMENTS:
         out.append(("""INSERT INTO tournament (id, sport_id, name, location, description, bracket_size, status)
                        VALUES (?, ?, ?, ?, ?, ?, ?)""", t))
-        out.append(("INSERT INTO tournament_organizer (tournament_id, user_id) VALUES (?, ?)", (t[0], ids["tgarcia"])))
     for team_id, tournament_id, name, captain, status, players in TEAMS:
         out.append(("""INSERT INTO team (id, tournament_id, name, captain_user_id, status, invite_code)
                        VALUES (?, ?, ?, ?, ?, ?)""",

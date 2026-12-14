@@ -1,108 +1,115 @@
-// Organizer dashboard: approve teams, seed and publish the bracket, schedule games, record scores
+// Competition controls inside the Admin tournament workspace.
 
-Screens.manage = async function ({ id }) {
-  const t = await api('/api/org/tournaments/' + id);
-  const locked = t.status === 'published' || t.status === 'finished';
-  const redraw = () => go('#/manage/' + id);
-  const act = async (call, message) => { if (await attempt(call, message)) redraw(); };
+function tournamentIsLocked(tournament) {
+  return ['published', 'finished'].includes(tournament.status);
+}
 
-  // --- registrations ---
+function adminEntries(tournament, teams) {
+  const locked = tournamentIsLocked(tournament);
+  const open = tournament.status === 'open';
   const registrationButton = locked ? null : el('button', {
-    onclick: () => act(() => api(`/api/org/tournaments/${id}/registration`, 'POST', { open: t.status !== 'open' }),
-                       t.status === 'open' ? 'Registration closed' : 'Registration opened'),
-  }, t.status === 'open' ? 'Close registration' : 'Reopen registration');
+    type: 'button', onclick: event => adminAction(event.currentTarget,
+      () => api('/api/admin/tournaments/' + tournament.id + '/registration', 'POST', { open: !open }),
+      open ? 'Registration closed' : 'Registration reopened'),
+  }, open ? 'Close registration' : 'Reopen registration');
+  return el('div', { className: 'admin-content-stack' },
+    el('div', { className: 'admin-heading' }, el('h3', {}, 'Registered teams'), registrationButton),
+    locked ? emptyNote('Team entries are locked while the bracket is published.') : null,
+    adminTeamCards(teams, false, !locked));
+}
 
-  const setStatus = (team, status) =>
-    act(() => api(`/api/org/teams/${team.id}/status`, 'POST', { status }), `${team.name}: ${status}`);
-
-  const teamRows = t.teams.map(team => [
-    el('a', { href: '#/team/' + team.id }, team.name), team.captain, `${team.players}/${t.max_roster}`, badge(team.status),
-    locked ? '' : el('div', { className: 'actions' },
-      team.status !== 'approved' ? el('button', { className: 'small primary', onclick: () => setStatus(team, 'approved') }, 'Approve') : null,
-      team.status !== 'rejected' ? el('button', { className: 'small danger', onclick: () => setStatus(team, 'rejected') }, 'Reject') : null,
-      team.status !== 'pending' ? el('button', { className: 'small', onclick: () => setStatus(team, 'pending') }, 'Undo') : null),
-  ]);
-
-  // --- seeding: put approved teams in order, then publish ---
-  let seedBox = null;
-  if (!locked) {
-    const order = t.teams.filter(team => team.status === 'approved');
-    const list = el('ol', { className: 'seed-list' });
-    const drawList = () => list.replaceChildren(...order.map((team, i) =>
-      el('li', {},
-        el('span', {}, team.name),
-        el('span', { className: 'actions' },
-          el('button', { className: 'small', disabled: i === 0, 'aria-label': 'Move up',
-            onclick: () => { [order[i - 1], order[i]] = [order[i], order[i - 1]]; drawList(); } }, '↑'),
-          el('button', { className: 'small', disabled: i === order.length - 1, 'aria-label': 'Move down',
-            onclick: () => { [order[i + 1], order[i]] = [order[i], order[i + 1]]; drawList(); } }, '↓')))));
-    drawList();
-
-    const needed = t.bracket_size / 2 + 1;
-    const byes = t.bracket_size - order.length;
-    seedBox = card(
-      el('h3', {}, 'Seed and publish the bracket'),
-      el('p', { className: 'muted' },
-        `Order the approved teams (seed 1 at the top). A ${t.bracket_size}-team bracket needs ${needed}–${t.bracket_size} approved teams.` +
-        (byes > 0 && order.length >= needed ? ` The top ${byes} seed${byes > 1 ? 's' : ''} will get a bye.` : '')),
-      order.length ? list : emptyNote('Approve teams first.'),
-      el('button', { className: 'primary', disabled: order.length < needed, onclick: () => {
-        if (!confirm('Publish the bracket? Rosters and team entries lock once it is published.')) return;
-        act(() => api(`/api/org/tournaments/${id}/publish`, 'POST', { team_ids: order.map(x => x.id) }), 'Bracket published!');
-      } }, 'Publish bracket'));
-  }
-
-  // --- games: schedule them and enter final scores ---
-  let gamesBox = null;
-  if (locked) {
-    const hasResults = t.games.some(g => !g.is_bye && g.winner_id);
-    const rows = t.games.filter(g => !g.is_bye).map(g => {
-      const ready = g.team1_id && g.team2_id;
-      const s1 = el('input', { type: 'number', min: 0, className: 'score-input', value: g.score1 ?? '', 'aria-label': `${g.team1} score` });
-      const s2 = el('input', { type: 'number', min: 0, className: 'score-input', value: g.score2 ?? '', 'aria-label': `${g.team2} score` });
-      const when = el('input', { type: 'datetime-local', value: g.start_time ?? '' });
-      const where = el('input', { placeholder: 'Location', value: g.location ?? '', maxlength: 60 });
-
-      const scoreCell = ready
-        ? el('div', { className: 'actions' }, s1, '–', s2,
-            el('button', { className: 'small primary', onclick: () => {
-              if (s1.value === '' || s2.value === '') return toast('Enter both scores', true);
-              act(() => api(`/api/org/games/${g.id}/score`, 'PUT', { score1: Number(s1.value), score2: Number(s2.value) }),
-                  'Result saved');
-            } }, 'Save'),
-            g.winner_id ? el('button', { className: 'small', onclick: () => {
-              if (confirm('Clear this result?')) act(() => api(`/api/org/games/${g.id}/score`, 'DELETE'), 'Result cleared');
-            } }, 'Clear') : null)
-        : el('span', { className: 'muted' }, 'Waiting for teams');
-
-      return [g.round_name,
-        el('span', {}, g.team1 || 'TBD', ' vs ', g.team2 || 'TBD'),
-        el('div', { className: 'actions' }, when, where,
-          el('button', { className: 'small', onclick: () =>
-            act(() => api(`/api/org/games/${g.id}`, 'PUT', { start_time: when.value, location: where.value }), 'Schedule saved') }, 'Save')),
-        scoreCell];
-    });
-
-    gamesBox = card(
-      el('h3', {}, 'Games'),
-      el('p', { className: 'muted' },
-        'Enter the final score. The winner moves into the next round right away. ' +
-        "To fix a result after the next round was played, clear the later result first."),
-      el('div', { className: 'table-scroll' }, table(['Round', 'Matchup', 'Schedule', 'Final score'], rows)),
-      !hasResults && t.status === 'published' ? el('button', { onclick: () => {
-        if (confirm('Unpublish the bracket? You can re-seed and publish again.'))
-          act(() => api(`/api/org/tournaments/${id}/unpublish`, 'POST'), 'Bracket unpublished');
+function adminBracket(tournament) {
+  const path = '/api/admin/tournaments/' + tournament.id;
+  if (tournamentIsLocked(tournament)) {
+    const canUnpublish = tournament.status === 'published' &&
+      !tournament.games.some(game => !game.is_bye && game.winner_id);
+    return adminPanel('Bracket', bracketView(tournament.bracket),
+      canUnpublish ? el('button', { type: 'button', onclick: event => {
+        if (confirm('Unpublish the bracket? This also removes the match schedule and pending score reports.'))
+          adminAction(event.currentTarget, () => api(path + '/unpublish', 'POST'), 'Bracket unpublished');
       } }, 'Unpublish bracket') : null);
   }
 
-  return el('div', {},
-    el('p', {}, el('a', { href: '#/t/' + id }, '← Tournament page')),
-    el('div', { className: 'title-row' }, el('h2', {}, 'Manage: ' + t.name), registrationButton),
-    el('p', {}, badge(t.sport, 'sport'), ' ', badge(STATUS_LABEL[t.status], t.status)),
-    gamesBox,
-    card(el('h3', {}, 'Bracket'), bracketView(t.bracket)),
-    seedBox,
-    card(el('h3', {}, 'Team entries'),
-      t.teams.length ? el('div', { className: 'table-scroll' }, table(['Team', 'Captain', 'Players', 'Status', ''], teamRows))
-                     : emptyNote('No teams have registered yet.')));
-};
+  const order = tournament.teams.filter(team => team.status === 'approved');
+  const needed = tournament.bracket_size / 2 + 1;
+  const list = el('ol', { className: 'seed-list' });
+  function move(index, delta) {
+    const target = index + delta;
+    [order[index], order[target]] = [order[target], order[index]];
+    drawList();
+    list.children[target]?.querySelector(delta < 0 ? '[data-seed-up]' : '[data-seed-down]')?.focus();
+  }
+  function drawList() {
+    list.replaceChildren(...order.map((team, index) =>
+      el('li', {}, el('span', {}, team.name),
+        el('span', { className: 'actions' },
+          el('button', { type: 'button', className: 'small', disabled: index === 0,
+            'data-seed-up': true, 'aria-label': 'Move ' + team.name + ' up', onclick: () => move(index, -1) }, '↑'),
+          el('button', { type: 'button', className: 'small', disabled: index === order.length - 1,
+            'data-seed-down': true, 'aria-label': 'Move ' + team.name + ' down', onclick: () => move(index, 1) }, '↓')))));
+  }
+  drawList();
+  return adminPanel('Seed and publish the bracket',
+    emptyNote('Place seed 1 at the top. This bracket requires ' + needed + '–' + tournament.bracket_size + ' approved teams.'),
+    order.length ? list : el('a', { href: adminTournamentPath(tournament.id, 'teams') }, 'Review team entries'),
+    el('div', { className: 'actions' }, el('button', {
+      type: 'button', className: 'primary', disabled: order.length < needed, onclick: event => {
+        if (confirm('Publish this bracket and lock entries and rosters?')) {
+          adminAction(event.currentTarget, () => api(path + '/publish', 'POST', { team_ids: order.map(team => team.id) }),
+            'Bracket published');
+        }
+      },
+    }, 'Publish bracket')));
+}
+
+function adminGameReports(game, path) {
+  if (!game.reports.length) return emptyNote('No captain reports yet.');
+  const disagree = game.reports.some(report =>
+    report.score1 !== game.reports[0].score1 || report.score2 !== game.reports[0].score2);
+  return el('div', { className: 'admin-game-reports' },
+    el('h4', {}, 'Captain reports'),
+    disagree ? el('p', { className: 'form-error' }, 'The reports disagree. Review both scores before confirming.') : null,
+    el('ul', { className: 'admin-summary-list' }, game.reports.map(report =>
+      el('li', { className: 'admin-summary-row' },
+        el('div', {}, el('strong', {}, report.score1 + '–' + report.score2),
+          el('span', { className: 'admin-subtle' }, report.team + ' · ' + report.reporter)),
+        el('button', { type: 'button', className: 'admin-outline', onclick: event => {
+          if (confirm('Confirm this report as the official result?')) {
+            adminAction(event.currentTarget, () => api(path + '/reports/' + report.team_id + '/confirm',
+              'POST', { revision: report.revision }), 'Official score confirmed');
+          }
+        } }, 'Confirm report')))));
+}
+
+function adminGameCard(game) {
+  const path = '/api/admin/games/' + game.id;
+  const ready = game.team1_id && game.team2_id;
+  const schedule = adminForm([
+    el('label', {}, 'Date and time', el('input', { name: 'start_time', type: 'datetime-local', value: game.start_time ?? '' })),
+    el('label', {}, 'Location', el('input', { name: 'location', maxlength: 60, value: game.location ?? '' })),
+  ], 'Save schedule', data => api(path, 'PUT', data), 'Schedule saved');
+  const score = ready ? adminForm(scoreFields(game, game), 'Save official score', data =>
+    api(path + '/score', 'PUT', scorePayload(game, data)), 'Official score saved') : null;
+  const clear = game.winner_id ? el('button', { type: 'button', className: 'danger', onclick: event => {
+    if (confirm('Clear this official result?')) {
+      adminAction(event.currentTarget, () => api(path + '/score', 'DELETE', scoreContext(game)), 'Official score cleared');
+    }
+  } }, 'Clear official score') : null;
+  return adminPanel((game.team1 || 'TBD') + ' vs ' + (game.team2 || 'TBD'),
+    el('p', { className: 'admin-subtle' }, game.round_name),
+    el('div', { className: 'admin-overview-grid' },
+      el('div', {}, el('h4', {}, 'Schedule'), schedule),
+      el('div', {}, el('h4', {}, 'Official result'),
+        score || emptyNote('Scores can be entered once both teams are set.'), clear)),
+    ready && !game.winner_id ? adminGameReports(game, path) : null);
+}
+
+function adminGames(tournament) {
+  if (!tournamentIsLocked(tournament)) {
+    return adminPanel('Schedule & results', emptyNote('Publish the bracket to schedule games and review reports.'),
+      el('a', { href: adminTournamentPath(tournament.id, 'bracket') }, 'Open bracket'));
+  }
+  const games = tournament.games.filter(game => !game.is_bye);
+  return el('div', { className: 'admin-content-stack' }, games.length ? games.map(adminGameCard) :
+    emptyNote('No games to schedule.'));
+}

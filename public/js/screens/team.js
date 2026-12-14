@@ -118,18 +118,8 @@ Screens.team = async function ({ id }) {
   }
 
   const games = team.games.length
-    ? table(['Round', 'Matchup', 'When / where', 'Result'], team.games.map(g => {
-        const mine = g.team1_id === team.id;
-        const opponent = (mine ? g.team2 : g.team1) || 'TBD';
-        let result = 'Not played';
-        if (g.winner_id) {
-          const us = mine ? g.score1 : g.score2, them = mine ? g.score2 : g.score1;
-          result = el('strong', { className: g.winner_id === team.id ? 'win' : 'loss' },
-                      `${g.winner_id === team.id ? 'W' : 'L'} ${us}–${them}`);
-        }
-        return [g.round_name, 'vs ' + opponent, formatTime(g.start_time) + (g.location ? ' · ' + g.location : ''), result];
-      }))
-    : emptyNote('Games show up here after the organizer publishes the bracket.');
+    ? el('div', { className: 'team-games' }, team.games.map(game => teamGameCard(team, game, redraw)))
+    : emptyNote('Games show up here after the bracket is published.');
 
   const viewerNote = team.is_captain ? 'You are the captain of this team.'
     : team.is_member ? 'You are a player on this team.' : 'You are viewing this team.';
@@ -143,9 +133,60 @@ Screens.team = async function ({ id }) {
       (team.seed ? ` · Seed #${team.seed}` : '')),
     el('p', { className: 'viewer-note' }, viewerNote),
     captainBox,
-    card(el('h3', {}, 'Roster'), table(['Name', 'Role', ''], rows), provisionalForm),
+    team.roster_visible ? card(el('h3', {}, 'Roster'), table(['Name', 'Role', ''], rows), provisionalForm) : null,
     card(el('h3', {}, 'Games'), games));
 };
+
+function teamGameCard(team, game, redraw) {
+  const home = game.team1_id === team.id;
+  const opponent = (home ? game.team2 : game.team1) || 'TBD';
+  const report = team.score_reports.find(item => item.game_id === game.id);
+  let result = null;
+  if (game.winner_id) {
+    const us = home ? game.score1 : game.score2;
+    const them = home ? game.score2 : game.score1;
+    result = el('strong', { className: game.winner_id === team.id ? 'win' : 'loss' },
+      (game.winner_id === team.id ? 'Won ' : 'Lost ') + us + '–' + them);
+  } else if (report) {
+    const us = home ? report.score1 : report.score2;
+    const them = home ? report.score2 : report.score1;
+    result = badge(us + '–' + them + ' reported · Awaiting confirmation', 'pending');
+  }
+
+  let reportForm = null;
+  if (team.is_captain && team.tournament.status === 'published' && !game.winner_id && game.team1_id && game.team2_id) {
+    const submit = el('button', { type: 'submit', className: 'primary' }, 'Submit report');
+    const feedback = el('p', { className: 'form-error', role: 'alert', hidden: true });
+    const form = el('form', { className: 'stack', onsubmit: async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      feedback.hidden = true;
+      const data = Object.fromEntries(new FormData(form));
+      try {
+        const path = '/api/teams/' + team.id + '/games/' + game.id + '/report';
+        await api(path, 'PUT', scorePayload(game, data));
+        if (form.isConnected) {
+          toast('Score reported for admin confirmation');
+          redraw();
+        }
+      } catch (error) {
+        feedback.textContent = error.message;
+        feedback.hidden = false;
+      } finally {
+        submit.disabled = false;
+      }
+    } }, scoreFields(game, report), feedback, el('div', { className: 'actions' }, submit));
+    reportForm = el('details', { className: 'team-score-report' },
+      el('summary', {}, report ? 'Update score report' : 'Report score'), form);
+  }
+
+  return el('article', { className: 'game-card' },
+    el('div', { className: 'title-row' },
+      el('h4', {}, 'vs ' + opponent), result),
+    el('p', { className: 'game-card-meta muted' },
+      [game.round_name, formatTime(game.start_time), game.location].filter(Boolean).join(' · ')),
+    reportForm);
+}
 
 Screens.invite = async function ({ code }) {
   const invite = await api('/api/invites/' + encodeURIComponent(code));
@@ -160,13 +201,13 @@ Screens.invite = async function ({ code }) {
     el('p', { className: 'muted' }, `Captain: ${invite.captain} · ${invite.players}/${invite.max_roster} players`),
     invite.already_member
       ? el('p', {}, "You're already on this team. ", el('a', { href: '#/team/' + invite.id }, 'Go to team page'))
-      : el('button', { className: 'primary wide', onclick: accept }, 'Accept invite')));
+      : invite.accept_error ? emptyNote(invite.accept_error)
+        : el('button', { className: 'primary wide', onclick: accept }, 'Accept invite')));
 };
 
 Screens.my = async function () {
-  const [teams, games, managed] = await Promise.all([
+  const [teams, games] = await Promise.all([
     api('/api/my/teams'), api('/api/my/games'),
-    currentUser.is_organizer ? api('/api/my/managed') : Promise.resolve([]),
   ]);
 
   const teamList = teams.length
@@ -182,18 +223,8 @@ Screens.my = async function () {
         `${g.team1 || 'TBD'} vs ${g.team2 || 'TBD'}`, g.location]))
     : emptyNote('No upcoming games.');
 
-  // organizers who also play see both sections on the same page
-  const manageBox = managed.length
-    ? card(el('h3', {}, 'Tournaments I manage'),
-        table(['Tournament', 'Status', 'Teams', ''], managed.map(t => [
-          `${t.name} (${t.sport})`, badge(STATUS_LABEL[t.status], t.status),
-          `${t.approved_teams} approved` + (t.pending_teams ? `, ${t.pending_teams} waiting` : ''),
-          el('a', { className: 'button small', href: '#/manage/' + t.id }, 'Manage')])))
-    : null;
-
   return el('div', {},
     el('h2', {}, 'My Teams'),
     card(el('h3', {}, 'Teams'), teamList),
-    card(el('h3', {}, 'Upcoming games'), gameList),
-    manageBox);
+    card(el('h3', {}, 'Upcoming games'), gameList));
 };

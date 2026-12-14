@@ -10,10 +10,9 @@ const ROUTES = [
   [/^#\/team\/(\d+)$/, 'team', ['id']],
   [/^#\/invite\/([\w-]+)$/, 'invite', ['code']],
   [/^#\/my$/, 'my'],
-  [/^#\/manage\/(\d+)$/, 'manage', ['id']],
   [/^#\/admin$/, 'admin'],
   [/^#\/admin\/(teams|sports|users)$/, 'admin', ['section']],
-  [/^#\/admin\/(tournaments)\/(\d+)(?:\/(overview|teams|organizers|settings))?$/, 'admin',
+  [/^#\/admin\/(tournaments)\/(\d+)(?:\/(overview|teams|bracket|games|settings))?$/, 'admin',
     ['section', 'id', 'view']],
 ];
 
@@ -49,6 +48,11 @@ async function render() {
   }
   if (currentUser && hash === '#/login') {
     hash = '#/tournaments';
+    history.replaceState(null, '', hash);
+  }
+  const oldManagement = hash.match(/^#\/manage\/(\d+)$/) || hash.match(/^#\/admin\/tournaments\/(\d+)\/organizers$/);
+  if (oldManagement) {
+    hash = adminTournamentPath(oldManagement[1], 'teams');
     history.replaceState(null, '', hash);
   }
 

@@ -107,6 +107,15 @@ button.wide { width: 100%; }
 .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .score-input { width: 64px; }
 .form-error { color: #b3261e; min-height: 1.2em; margin: 0; }
+.score-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.score-fields input { max-width: 120px; }
+.team-games { display: grid; gap: 12px; }
+.game-card { border: 1px solid var(--edge); border-radius: var(--radius); padding: 12px 14px; }
+.game-card h4 { margin: 0; }
+.game-card-meta { margin: 6px 0 0; }
+.team-score-report { margin-top: 10px; }
+.team-score-report summary { color: var(--accent-dark); cursor: pointer; font-weight: 600; }
+.team-score-report form { margin-top: 10px; }
 .claim-dialog { width: min(90vw, 480px); margin: auto; }
 dialog::backdrop { background: #151c43aa; }
 .claim-dialog input { display: block; width: 100%; margin-bottom: 10px; }

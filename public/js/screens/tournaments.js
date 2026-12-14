@@ -40,7 +40,7 @@ Screens.tournament = async function ({ id }, keepAlive) {
       el('form', { className: 'inline-form', onsubmit: async e => {
         e.preventDefault();
         const team = await attempt(() => api(`/api/tournaments/${id}/teams`, 'POST', { name: nameInput.value }),
-                                   'Team registered! Waiting for organizer approval.');
+                                   'Team registered. Awaiting approval.');
         if (team) go('#/team/' + team.id);
       } }, nameInput, el('button', { className: 'primary' }, 'Register team')));
   } else {
@@ -74,11 +74,11 @@ Screens.tournament = async function ({ id }, keepAlive) {
     el('p', {}, el('a', { href: '#/tournaments' }, '← All tournaments')),
     el('div', { className: 'title-row' },
       el('h2', {}, t.name),
-      t.is_organizer ? el('a', { className: 'button', href: '#/manage/' + t.id }, 'Manage tournament') : null),
+      currentUser.is_admin ? el('a', { className: 'button', href: adminTournamentPath(t.id, 'teams') }, 'Manage tournament') : null),
     el('p', {}, badge(t.sport, 'sport'), ' ', badge(STATUS_LABEL[t.status], t.status)),
     el('p', { className: 'muted' },
       [t.location, `${t.bracket_size}-team single elimination`,
-       t.organizers.length ? 'Organized by ' + t.organizers.join(', ') : null].filter(Boolean).join(' · ')),
+    ].filter(Boolean).join(' · ')),
     t.description ? el('p', {}, t.description) : null,
     teamBox,
     card(el('h3', {}, 'Bracket ', el('span', { className: 'live' }, '(updates automatically)')), bracketHolder),

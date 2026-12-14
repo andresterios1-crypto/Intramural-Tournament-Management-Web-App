@@ -12,10 +12,10 @@ from flask import Flask, g, request, session
 
 import db
 from db import query
-from permissions import demo_mode, login_required, organizes_anything
+from permissions import demo_mode, login_required
 from security import account_values, claim_hash, hash_password, verify_password
 from routes_teams import teams_bp
-from routes_organizer import organizer_bp
+from routes_competition import competition_bp, score_reports_bp
 from routes_admin import admin_bp
 
 # the front end lives in public/ (same folder name Cloudflare serves assets from)
@@ -29,7 +29,8 @@ app.config["DEMO_MODE"] = os.environ.get("DEMO_MODE") == "1"
 
 app.teardown_appcontext(db.close_db)
 app.register_blueprint(teams_bp)
-app.register_blueprint(organizer_bp)
+app.register_blueprint(competition_bp)
+app.register_blueprint(score_reports_bp)
 app.register_blueprint(admin_bp)
 
 
@@ -66,7 +67,7 @@ def site_info():
 
 
 def user_info():
-    return {**g.user, "is_admin": bool(g.user["is_admin"]), "is_organizer": organizes_anything(),
+    return {**g.user, "is_admin": bool(g.user["is_admin"]),
             "demo_mode": demo_mode()}
 
 

@@ -3,7 +3,7 @@
 // Every screen is a function in here: Screens.tournaments(params) etc.
 const Screens = {};
 
-// The signed-in user ({id, name, is_admin, is_organizer}) or null
+// The signed-in user ({id, name, is_admin}) or null
 let currentUser = null;
 let demoMode = false;
 
@@ -98,4 +98,22 @@ function card(...children) {
 
 function emptyNote(text) {
   return el('p', { className: 'muted' }, text);
+}
+
+function scoreFields(game, values) {
+  return el('div', { className: 'score-fields' },
+    el('label', {}, game.team1, el('input', {
+      name: 'score1', type: 'number', min: 0, max: 9999, value: values?.score1 ?? '', required: true,
+    })),
+    el('label', {}, game.team2, el('input', {
+      name: 'score2', type: 'number', min: 0, max: 9999, value: values?.score2 ?? '', required: true,
+    })));
+}
+
+function scoreContext(game) {
+  return { team1_id: game.team1_id, team2_id: game.team2_id, result_token: game.result_token };
+}
+
+function scorePayload(game, fields) {
+  return { ...scoreContext(game), score1: Number(fields.score1), score2: Number(fields.score2) };
 }

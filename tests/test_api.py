@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -88,7 +89,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_admin_can_list_registered_teams_across_sports(self):
         self.ok(client().get("/api/admin/teams"), 401)
-        for username in ("tgarcia", "alex", "jordan"):
+        for username in ("pat", "alex", "jordan"):
             self.ok(client(username).get("/api/admin/teams"), 403)
         teams = {team["name"]: team for team in self.ok(client("admin").get("/api/admin/teams"))}
         self.assertEqual(teams["Spike Squad"], {
@@ -102,12 +103,11 @@ class WorkflowTests(unittest.TestCase):
     # ---------- the 6-step workflow from the project prompt ----------
 
     def test_full_workflow(self):
-        admin, organizer = client("admin"), client("tgarcia")
+        admin = client("admin")
 
-        # 1. admin creates a volleyball tournament and assigns an organizer
+        # 1. admin creates a volleyball tournament
         t = self.ok(admin.post("/api/admin/tournaments", json={"name": "Spring Volleyball", "sport_id": 1,
                                                                "bracket_size": 4}), 201)["id"]
-        self.ok(admin.post(f"/api/admin/tournaments/{t}/organizers", json={"username": "tgarcia"}), 201)
         self.ok(client("alex").post(f"/api/admin/tournaments", json={}), 403)  # players can't
 
         # 2. students register teams and become captains
@@ -140,11 +140,11 @@ class WorkflowTests(unittest.TestCase):
         other = next(m for m in view["members"] if m["username"] == "dakota")
         self.ok(teammate.delete(f"/api/teams/{team_ids[0]}/members/{other['id']}", json={}), 403)  # only captains remove
 
-        # 4. organizer approves and publishes; players can't
-        self.ok(pat.post(f"/api/org/teams/{team_ids[0]}/status", json={"status": "approved"}), 403)
+        # 4. admin approves and publishes; captains can't
+        self.ok(pat.post(f"/api/admin/teams/{team_ids[0]}/status", json={"status": "approved"}), 403)
         for team_id in team_ids:
-            self.ok(organizer.post(f"/api/org/teams/{team_id}/status", json={"status": "approved"}))
-        self.ok(organizer.post(f"/api/org/tournaments/{t}/publish", json={"team_ids": team_ids}))
+            self.ok(admin.post(f"/api/admin/teams/{team_id}/status", json={"status": "approved"}))
+        self.ok(admin.post(f"/api/admin/tournaments/{t}/publish", json={"team_ids": team_ids}))
         # rosters lock after publishing
         self.ok(client("kai").post(f"/api/invites/{self.ok(pat.get(f'/api/teams/{team_ids[0]}'))['invite_code']}/accept",
                                    json={}), 400)
@@ -154,30 +154,30 @@ class WorkflowTests(unittest.TestCase):
         final = bracket["rounds"][1]["games"][0]
         self.assertEqual((semi1["team1"], semi1["team2"]), ("Team 0", "Team 3"))
 
-        # 5. organizer enters a semifinal score: the server picks the winner and advances them
-        self.ok(organizer.put(f"/api/org/games/{semi1['id']}/score", json={"score1": 18, "score2": 25}))
+        # 5. admin enters a semifinal score: the server picks the winner and advances them
+        self.ok(admin.put(f"/api/admin/games/{semi1['id']}/score", json={"score1": 18, "score2": 25}))
         # 6. a player sees it from their own account
         bracket = self.ok(client("blake").get(f"/api/tournaments/{t}/bracket"))
         self.assertEqual(bracket["rounds"][1]["games"][0]["team1"], "Team 3")
 
         # ties are refused
-        self.ok(organizer.put(f"/api/org/games/{semi2['id']}/score", json={"score1": 20, "score2": 20}), 400)
-        self.ok(organizer.put(f"/api/org/games/{semi2['id']}/score", json={"score1": 25, "score2": 10}))
+        self.ok(admin.put(f"/api/admin/games/{semi2['id']}/score", json={"score1": 20, "score2": 20}), 400)
+        self.ok(admin.put(f"/api/admin/games/{semi2['id']}/score", json={"score1": 25, "score2": 10}))
 
         # correction before the final is played: the new winner replaces the old one
-        self.ok(organizer.put(f"/api/org/games/{semi1['id']}/score", json={"score1": 25, "score2": 18}))
+        self.ok(admin.put(f"/api/admin/games/{semi1['id']}/score", json={"score1": 25, "score2": 18}))
         final_now = self.ok(pat.get(f"/api/tournaments/{t}/bracket"))["rounds"][1]["games"][0]
         self.assertEqual((final_now["team1"], final_now["team2"]), ("Team 0", "Team 1"))
 
         # play the final, then try to change the semifinal winner again: refused
-        self.ok(organizer.put(f"/api/org/games/{final['id']}/score", json={"score1": 2, "score2": 1}))
+        self.ok(admin.put(f"/api/admin/games/{final['id']}/score", json={"score1": 2, "score2": 1}))
         self.assertEqual(self.ok(pat.get(f"/api/tournaments/{t}/bracket"))["champion"], "Team 0")
-        self.ok(organizer.put(f"/api/org/games/{semi1['id']}/score", json={"score1": 1, "score2": 25}), 400)
-        self.ok(organizer.delete(f"/api/org/games/{semi1['id']}/score", json={}), 400)
+        self.ok(admin.put(f"/api/admin/games/{semi1['id']}/score", json={"score1": 1, "score2": 25}), 400)
+        self.ok(admin.delete(f"/api/admin/games/{semi1['id']}/score", json={}), 400)
 
         # clear the final first, then the semifinal can be fixed
-        self.ok(organizer.delete(f"/api/org/games/{final['id']}/score", json={}))
-        self.ok(organizer.put(f"/api/org/games/{semi1['id']}/score", json={"score1": 1, "score2": 25}))
+        self.ok(admin.delete(f"/api/admin/games/{final['id']}/score", json={}))
+        self.ok(admin.put(f"/api/admin/games/{semi1['id']}/score", json={"score1": 1, "score2": 25}))
         final_now = self.ok(pat.get(f"/api/tournaments/{t}/bracket"))["rounds"][1]["games"][0]
         self.assertEqual(final_now["team1"], "Team 3")
 
@@ -187,19 +187,90 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(teams["Spike Squad"]["is_captain"])
         self.assertFalse(teams["Golden Boots"]["is_captain"])
 
-    def test_organizer_only_runs_assigned_tournaments(self):
-        admin = client("admin")
-        t = self.ok(admin.post("/api/admin/tournaments", json={"name": "Other", "sport_id": 2, "bracket_size": 4}), 201)["id"]
-        self.ok(client("tgarcia").get(f"/api/org/tournaments/{t}"), 403)
-        self.ok(client("tgarcia").get("/api/org/tournaments/1"))
+    def test_legacy_tournament_assignment_has_no_management_privileges(self):
+        legacy = client()
+        user = self.ok(legacy.post("/api/signup", json={
+            "username": "legacy_delegate", "name": "Legacy Delegate", "password": "demo password",
+        }), 201)
+        with closing(connect(os.environ["DATABASE_PATH"])) as conn, conn:
+            conn.execute("INSERT INTO tournament_organizer (tournament_id, user_id) VALUES (1, ?)", (user["id"],))
+        self.ok(legacy.get("/api/admin/tournaments/1/competition"), 403)
+        self.ok(legacy.post("/api/admin/tournaments/1/unpublish", json={}), 403)
+        self.ok(client("admin").get("/api/admin/tournaments/1/competition"))
+
+    def test_captains_report_only_their_matches_and_admin_confirms_a_current_report(self):
+        admin, captain, rival = client("admin"), client("alex"), client("avery")
+        competition = "/api/admin/tournaments/1/competition"
+        semi, other_semi, final = self.ok(admin.get(competition))["games"]
+        report = f"/api/teams/1/games/{semi['id']}/report"
+        other_report = f"/api/teams/3/games/{semi['id']}/report"
+        score = f"/api/admin/games/{semi['id']}/score"
+        confirm = f"/api/admin/games/{semi['id']}/reports/1/confirm"
+        self.ok(client().put(report, json={"score1": 25, "score2": 21}), 401)
+        self.ok(client("jordan").put(report, json={"score1": 25, "score2": 21}), 403)
+        self.ok(captain.put(f"/api/teams/1/games/{other_semi['id']}/report", json={"score1": 25, "score2": 21}), 404)
+        self.ok(captain.put(report, json={"score1": 25, "score2": 25}), 400)
+        self.ok(captain.put(score, json={"score1": 25, "score2": 21}), 403)
+        self.ok(captain.put(report, json={"score1": 25, "score2": 21}))
+        self.ok(rival.put(other_report, json={"score1": 21, "score2": 25}))
+        pending = self.ok(admin.get(competition))["games"][0]
+        self.assertEqual(len(pending["reports"]), 2)
+        self.assertIsNone(pending["winner_id"])
+        self.assertIsNone(self.ok(admin.get(competition))["games"][2]["team1_id"])
+        self.assertEqual(self.ok(client("jordan").get("/api/teams/1"))["score_reports"], [])
+        self.assertEqual(self.ok(captain.get("/api/teams/1"))["score_reports"][0]["score1"], 25)
+        first_revision = pending["reports"][0]["revision"]
+        self.ok(captain.post(confirm, json={"revision": first_revision}), 403)
+        self.ok(captain.put(report, json={"score1": 26, "score2": 24}))
+        self.ok(admin.post(confirm, json={"revision": first_revision}), 409)
+
+        latest = self.ok(admin.get(competition))["games"][0]["reports"][0]
+        self.ok(admin.post(confirm, json={"revision": latest["revision"]}))
+        semi, other_semi, final = self.ok(admin.get(competition))["games"]
+        self.assertEqual((semi["score1"], semi["score2"], semi["winner_id"]), (26, 24, 1))
+        self.assertEqual(final["team1_id"], 1)
+        self.assertEqual(semi["reports"], [])
+        self.ok(captain.put(report, json={"score1": 25, "score2": 21}), 409)
+        self.ok(captain.put(f"/api/teams/1/games/{final['id']}/report", json={"score1": 25, "score2": 21}), 400)
+        self.ok(admin.put(f"/api/admin/games/{other_semi['id']}/score", json={"score1": 25, "score2": 21}))
+        final = self.ok(admin.get(competition))["games"][2]
+        final_report = f"/api/teams/1/games/{final['id']}/report"
+        final_scores = {"score1": 25, "score2": 21, "team1_id": final["team1_id"], "team2_id": final["team2_id"]}
+        self.ok(captain.put(final_report, json=final_scores))
+        self.ok(admin.put(score, json={"score1": 22, "score2": 25}))
+        self.assertEqual(self.ok(admin.get(competition))["games"][2]["reports"], [])
+        self.ok(captain.put(final_report, json=final_scores), 404)
+
+    def test_admin_can_transfer_captaincy_to_an_active_teammate_after_publishing(self):
+        admin, old_captain, new_captain = client("admin"), client("alex"), client("jordan")
+        transfer = "/api/admin/teams/1/captain"
+        roster = self.ok(admin.get("/api/teams/1"))
+        robin = next(u for u in roster["members"] if u["username"] == "jordan")
+        unrelated = self.ok(client("pat").get("/api/me"))["id"]
+        self.ok(old_captain.put(transfer, json={"user_id": robin["id"]}), 403)
+        self.ok(admin.put(transfer, json={"user_id": unrelated}), 400)
+        with closing(connect(os.environ["DATABASE_PATH"])) as conn, conn:
+            conn.execute("UPDATE user SET is_disabled=1 WHERE id=?", (robin["id"],))
+        self.ok(admin.put(transfer, json={"user_id": robin["id"]}), 400)
+        with closing(connect(os.environ["DATABASE_PATH"])) as conn, conn:
+            conn.execute("UPDATE user SET is_disabled=0 WHERE id=?", (robin["id"],))
+        self.ok(admin.put(transfer, json={"user_id": robin["id"]}))
+        self.assertTrue(self.ok(new_captain.get("/api/teams/1"))["is_captain"])
+        self.assertIsNone(self.ok(old_captain.get("/api/teams/1"))["invite_code"])
+        public = self.ok(client("pat").get("/api/teams/1"))
+        self.assertFalse(public["roster_visible"])
+        self.assertEqual(public["members"], [])
+        self.assertEqual(public["roster_size"], 4)
 
     def test_roster_limit(self):
         # volleyball max roster is 8; Spike Squad has 4
         code = self.ok(client("alex").get("/api/teams/1"))["invite_code"]
-        organizer = client("tgarcia")
-        self.ok(organizer.post("/api/org/tournaments/1/unpublish", json={}))
+        admin = client("admin")
+        self.ok(admin.post("/api/admin/tournaments/1/unpublish", json={}))
         for user in ["pat", "logan", "peyton", "sage"]:
             self.ok(client(user).post(f"/api/invites/{code}/accept", json={}))
+        preview = self.ok(client("blake").get(f"/api/invites/{code}"))
+        self.assertIn("full", preview["accept_error"])
         self.ok(client("blake").post(f"/api/invites/{code}/accept", json={}), 400)  # full
 
     def test_provisional_player_counts_for_approval_and_claims_the_same_slot(self):
@@ -213,7 +284,7 @@ class WorkflowTests(unittest.TestCase):
         }), 201)["id"]
         team_id = self.ok(captain.post(f"/api/tournaments/{tournament_id}/teams", json={"name": "Pairs"}), 201)["id"]
         path = f"/api/teams/{team_id}"
-        approval = f"/api/org/teams/{team_id}/status"
+        approval = f"/api/admin/teams/{team_id}/status"
         details = {"name": "Taylor Example", "username": "new_player"}
         self.ok(admin.post(approval, json={"status": "approved"}), 400)
         self.ok(visitor.post(path + "/provisional", json=details), 401)
@@ -225,11 +296,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(view["roster_size"], 2)
         self.assertEqual(view["provisional_players"], [{"id": provision["id"], "name": details["name"]}])
         outsider = client("alex")
-        self.assertEqual(self.ok(outsider.get(path))["provisional_players"], [])
+        self.ok(outsider.get(path), 404)
         self.assertEqual(self.ok(admin.get(path))["provisional_count"], 1)
         self.ok(captain.post(path + "/provisional", json={"name": "Another player"}), 400)
         self.ok(outsider.post(f"/api/invites/{view['invite_code']}/accept", json={}), 400)
         self.ok(admin.post(approval, json={"status": "approved"}))
+        public = self.ok(outsider.get(path))
+        self.assertEqual(public["members"], [])
+        self.assertEqual(public["provisional_players"], [])
 
         self.assertEqual(self.ok(visitor.get(claim)), {
             "name": details["name"], "suggested_username": details["username"],
@@ -239,7 +313,7 @@ class WorkflowTests(unittest.TestCase):
         self.ok(visitor.post("/api/login", json={"username": details["username"], "password": "claim password"}), 401)
         self.ok(visitor.post(claim, json={**details, "username": "alex", "password": "claim password"}), 400)
         self.ok(visitor.get(claim))
-        with connect(os.environ["DATABASE_PATH"]) as conn:
+        with closing(connect(os.environ["DATABASE_PATH"])) as conn, conn:
             conn.execute("UPDATE tournament SET status='published' WHERE id=?", (tournament_id,))
         self.ok(captain.delete(f"{path}/provisional/{provision['id']}", json={}), 400)
 
@@ -252,7 +326,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(view["provisional_count"], 0)
         self.ok(client().post(claim, json={**details, "username": "another_player", "password": "claim password"}), 404)
         self.ok(client().post("/api/login", json={"username": details["username"], "password": "claim password"}))
-        with connect(os.environ["DATABASE_PATH"]) as conn:
+        with closing(connect(os.environ["DATABASE_PATH"])) as conn, conn:
             stored = conn.execute("SELECT password_hash FROM user WHERE username=?", (details["username"],)).fetchone()[0]
         self.assertRegex(stored, r"^pbkdf2:sha256:100000\$[0-9a-f]{32}\$[0-9a-f]{64}$")
 
@@ -264,7 +338,7 @@ class WorkflowTests(unittest.TestCase):
         old_claim = "/api/claims/" + provision["claim_code"]
         self.ok(visitor.get(old_claim))
         self.ok(client("alex").post(player_path + "/link", json={}), 403)
-        with connect(os.environ["DATABASE_PATH"]) as conn:
+        with closing(connect(os.environ["DATABASE_PATH"])) as conn, conn:
             saved = conn.execute("SELECT claim_hash FROM provisional_player WHERE id=?", (provision["id"],)).fetchone()[0]
             self.assertNotEqual(saved, provision["claim_code"])
             conn.execute("UPDATE provisional_player SET claim_expires_at='2000-01-01 00:00:00' WHERE id=?",

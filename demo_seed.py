@@ -1,6 +1,5 @@
 """Generate sample data for an empty, migrated demo database."""
 import argparse
-from getpass import getpass
 import hashlib
 import os
 import secrets
@@ -15,8 +14,9 @@ people = {
     "cameron": "Cameron Patel", "quinn": "Quinn Brooks", "taylor": "Taylor Kim",
     "reese": "Reese Wilson",
 }
+DEMO_ADMIN_PASSWORD = "CampusDemo-Admin-47!"
+
 demo_accounts = {
-    "organizer": "Demo Organizer", "organizer2": "Jamie Lowell",
     "captain": "Demo Captain", "captain2": "Morgan Flores",
     "player": "Demo Player", "player2": "Riley Bennett",
 }
@@ -68,7 +68,6 @@ events = [
             ("2026-12-16T19:00", "Fieldhouse Court 2", None),
             ("2026-12-18T19:00", "Fieldhouse Court 2", None),
         ],
-        "extra_organizer": "organizer2",
     },
     {
         "name": "Winter Futsal Cup",
@@ -81,7 +80,6 @@ events = [
             ("South Hall FC", "approved", ["captain2", "player2", "casey", "skyler", "cameron"]),
             ("Rec United", "pending", ["quinn", "taylor", "reese"]),
         ],
-        "extra_organizer": "organizer2",
     },
 ]
 sports = [("Demo Volleyball", 2, 8), ("3v3 Basketball", 3, 6), ("Indoor Futsal", 5, 9)]
@@ -119,11 +117,6 @@ def render(admin_password):
                    f"({quote(event['name'])}, {sport}, {quote(event['location'])}, {quote(event['description'])}, "
                    f"{quote(event['status'])}, 4);")
         tid = tournament_id(event)
-        sql.append(f"INSERT INTO tournament_organizer (tournament_id, user_id) VALUES "
-                   f"({tid}, {user_id('organizer')});")
-        if event.get("extra_organizer"):
-            sql.append(f"INSERT INTO tournament_organizer (tournament_id, user_id) VALUES "
-                       f"({tid}, {user_id(event['extra_organizer'])});")
         team_ids = {}
         for seed, (name, status, members) in enumerate(event["teams"], 1):
             code = quote(secrets.token_urlsafe(18))
@@ -166,7 +159,7 @@ if __name__ == "__main__":
     parser.add_argument("--admin-password-file", type=Path)
     args = parser.parse_args()
     password = (args.admin_password_file.read_text().strip() if args.admin_password_file
-                else getpass("Password for demo admin: "))
+                else DEMO_ADMIN_PASSWORD)
     if len(password) < 8:
         parser.error("The demo admin password must be at least 8 characters.")
     # Keep the seeded password hashes and team invite codes out of a shared checkout.

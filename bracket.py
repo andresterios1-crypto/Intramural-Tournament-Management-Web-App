@@ -90,7 +90,7 @@ def check_score_change(game, next_game, new_winner):
 
     - Both teams must be known before a score can be entered.
     - If the winner changes and the next game already has a result, refuse:
-      the organizer must clear the later result first, so a mistake never
+      the admin must clear the later result first, so a mistake never
       silently changes later rounds.
     """
     if game["is_bye"]:

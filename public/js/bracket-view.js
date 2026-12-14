@@ -1,10 +1,10 @@
 // Draws a bracket: one column per round, one box per game.
-// Used by the tournament page (players) and the manage page (organizers).
+// Used by the tournament page and the Admin bracket tab.
 // myTeamId (optional): the viewer's team, highlighted so they can find their path through the bracket.
 
 function bracketView(bracket, myTeamId = null) {
   if (!bracket.rounds.length) {
-    return emptyNote('The bracket will appear here once the organizer publishes it.');
+    return emptyNote('The bracket will appear here once it is published.');
   }
 
   const columns = bracket.rounds.map(round =>

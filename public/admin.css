@@ -164,6 +164,9 @@
 .admin-user h3 { margin: 0 0 4px; }
 .admin-user .actions { flex: 0 0 auto; }
 .admin-user-roles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.admin-game-reports { margin-top: 18px; }
+.admin-game-reports h4, .admin-overview-grid h4 { margin: 0 0 12px; }
+.admin-overview-grid .danger { margin-top: 10px; }
 .admin-workspace .admin-user-search { max-width: 420px; margin-bottom: 16px; }
 
 .admin-roster-count { flex-shrink: 0; font-variant-numeric: tabular-nums; }

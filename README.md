@@ -1,7 +1,8 @@
 # IM Tournaments: Intramural Tournament Manager
 
 CSE 108 final project. Students find intramural tournaments, register teams, invite teammates,
-and follow live brackets. Organizers approve teams, publish brackets and record scores.
+and follow live brackets. Captains report scores for their teams. The admin manages entries,
+schedules games, publishes brackets, and confirms official results.
 
 [Open the demo workspace](https://intramural-tournament-demo.pages.dev) · [Open the main site](https://intramural-tournament.pages.dev)
 
@@ -9,13 +10,12 @@ and follow live brackets. Organizers approve teams, publish brackets and record 
 
 | Persona | Username | Password | What to try |
 |---|---|---|---|
-| Demo admin | `admin` | Shared privately | Open **Admin → Users** to search, create, suspend, and reactivate demo accounts. |
-| Tournament organizer | `organizer`, `organizer2` | `Password` | Open **My Teams** to manage the tournaments assigned to that account. |
-| Team captain | `captain`, `captain2` | `Password` | Open a team you captain to manage its roster and copy invite links. |
+| Demo admin | `admin` | `CampusDemo-Admin-47!` | Open **Admin → Tournaments** to review entries, publish brackets, and confirm reports. Open **Admin → Users** to manage demo accounts. |
+| Team captain | `captain`, `captain2` | `Password` | Open a team you captain to manage its roster and report scores for its games. |
 | Player | `player`, `player2` | `Password` | Open **My Teams** to see your rosters, upcoming games, and results. |
 
-The demo runs on its own Pages site, API Worker, and D1 database. It has one administrator.
-Organizer and captain permissions apply to assigned tournaments and teams, so several accounts can hold those roles.
+These credentials are for the isolated demo workspace. It has its own Pages site, API Worker, and D1 database,
+with one administrator. Captain access is scoped to the team the account captains.
 
 ## Run it locally
 
@@ -33,17 +33,16 @@ Every demo password is `password`.
 
 | Username | Who they are |
 |---|---|
-| `admin` | Admin: sports, tournaments, organizer assignments, users |
-| `tgarcia` | Organizer of both tournaments |
+| `admin` | Admin: sports, tournaments, brackets, official results, users |
 | `alex` | Captain of Spike Squad (volleyball) **and** a regular player on Golden Boots (soccer) |
 | `sam` | Captain of Golden Boots (soccer) |
 | `pat` | On no teams: use them to accept an invite link |
 
 ## Demo script
 
-1. **Live bracket:** open two browsers (one private window). Sign in as `alex` and open *Fall Volleyball Classic*.
-   In the other, sign in as `tgarcia` → My Teams → Manage, then enter a semifinal score.
-   Within 5 seconds the winner appears in the final in Alex's browser, without reloading.
+1. **Score report:** sign in as `alex` and open *Spike Squad* to report a semifinal score under **Games**.
+   In another browser, sign in as `admin`, select *Fall Volleyball Classic* in **Admin → Tournaments**,
+   and confirm the report under **Schedule & results**. The tournament bracket advances after confirmation.
 2. **Captain vs player:** open *Golden Boots* as `sam` (captain tools, invite link, Remove buttons),
    then as `alex` (same page, player view).
 3. **Invite:** copy Sam's invite link, open it signed out, sign in as `pat` and accept.
@@ -56,24 +55,26 @@ Every demo password is `password`.
 
 | Part | Files |
 |---|---|
-| Tables | `migrations/` (users, sports, tournaments, teams, provisional players, and games) |
+| Tables | `migrations/` (users, sports, tournaments, teams, provisional players, games, and score reports) |
 | Database access | `db.py`: the only file that talks to SQLite (`query()` and `batch()`) |
 | Passwords | `security.py`: PBKDF2-SHA256, random salt per user, 100,000 iterations |
-| Permissions | `permissions.py`: `is_captain`, `is_member`, `is_organizer`, `admin_required` |
+| Permissions | `permissions.py`: `is_captain`, `is_member`, `admin_required` |
 | Bracket rules | `bracket.py`: seeding, byes, advancing winners, score corrections (no database code) |
-| Routes | `app.py` (signup/login), `routes_teams.py`, `routes_organizer.py`, `routes_admin.py` |
+| Routes | `app.py` (signup/login), `routes_teams.py`, `routes_competition.py`, `routes_admin.py` |
 | Front end | `public/index.html`, `public/js/screens/*.js` (one file per area), `public/style.css` |
 | Tests | `tests/test_bracket.py`, `tests/test_api.py` |
 
-**Permissions:** nobody has a fixed captain or organizer role. The server compares the signed-in user
-with the team's `captain_user_id` or the tournament's organizers on every protected action.
-The page uses the same answers (`is_captain`, `is_organizer`) only to decide which buttons to show.
+**Permissions:** the API checks team membership for private rosters and captaincy for invites,
+roster changes, and match reporting. The admin can transfer captaincy to an active teammate,
+manage tournament operations, and save or confirm official results. A captain may also be a
+regular player on a different team.
 
 ### Bracket rules
 - Brackets have 4 or 8 teams and need more than half filled (3–4 or 5–8 teams). Top seeds get the byes.
 - Seeding pairs 1v4, 2v3 (4 teams) or 1v8, 4v5, 2v7, 3v6 (8 teams).
 - Publishing creates every game and locks team entries and rosters.
-- The server picks the winner from the score. Ties are refused (include overtime or penalties).
+- A captain's report stays pending until the admin confirms it or saves an official score.
+  The server advances the official winner. Ties are refused (include overtime or penalties).
 - Winner of (round, slot) goes to (round + 1, slot ÷ 2): team1 if the slot is even, team2 if odd.
 - **Fixing a score:** if the winner changes and the next game is unplayed, the new winner replaces the old one.
   If the next game already has a result, the change is refused until that later result is cleared.
@@ -118,9 +119,9 @@ cd pages/demo
 wrangler pages deploy ../../public --project-name intramural-tournament-demo --branch main --force
 ```
 
-For a fresh demo database, generate a data-only import with
-`uv run python demo_seed.py /tmp/intramural-demo-seed.sql` from the repository root and enter
-the private admin password when prompted. Import the file with
+For a fresh demo database, generate the import with
+`uv run python demo_seed.py /tmp/intramural-demo-seed.sql` from the repository root.
+Import the file with
 `wrangler d1 execute DB --env demo --remote --file /tmp/intramural-demo-seed.sql`.
 
 Use the local seed data for demos on your machine. For a fresh public deployment,
