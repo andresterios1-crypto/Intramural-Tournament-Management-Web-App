@@ -114,8 +114,8 @@ Run migrations and deploy the demo Worker from the repository root. Give the dem
 ```sh
 wrangler d1 migrations apply DB --env demo --remote
 uv run pywrangler deploy --env demo
-cd pages
-wrangler pages deploy ../public --config wrangler.demo.toml --project-name intramural-tournament-demo --branch main --force
+cd pages/demo
+wrangler pages deploy ../../public --project-name intramural-tournament-demo --branch main --force
 ```
 
 For a fresh demo database, generate a data-only import with
