@@ -12,3 +12,16 @@ command = "mkdir -p .worker-build && cp app.py bracket.py db.py permissions.py r
 binding = "DB"
 database_name = "intramural-tournament"
 database_id = "2cafe6ec-363c-47af-8a4b-d1ebf065f9a4"
+
+[env.demo]
+name = "intramural-tournament-demo-api"
+workers_dev = false
+preview_urls = false
+
+[env.demo.vars]
+DEMO_MODE = "1"
+
+[[env.demo.d1_databases]]
+binding = "DB"
+database_name = "intramural-tournament-demo"
+database_id = "71fd9a5d-3884-4893-a4a9-638c989161b2"

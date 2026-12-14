@@ -5,6 +5,7 @@ const Screens = {};
 
 // The signed-in user ({id, name, is_admin, is_organizer}) or null
 let currentUser = null;
+let demoMode = false;
 
 // Make an element. Text always goes in as plain text (never HTML), so names
 // people type can't inject code into the page.

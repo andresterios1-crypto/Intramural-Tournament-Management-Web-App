@@ -252,19 +252,70 @@ function adminSports(sports) {
 }
 
 function adminUsers(users) {
-  return el('section', { className: 'admin-detail admin-directory' }, el('h2', {}, 'Users'),
-    el('div', { className: 'admin-card-grid' }, users.map(user => el('article', { className: 'admin-panel admin-user' },
-      el('div', {}, el('h3', {}, user.name), el('span', { className: 'admin-subtle' }, '@' + user.username)),
-      el('label', { className: 'actions' },
-        el('input', { type: 'checkbox', checked: !!user.is_admin, disabled: user.id === currentUser.id,
-          'aria-label': 'Admin access for ' + user.name, onchange: async event => {
-            const input = event.currentTarget;
-            input.disabled = true;
-            const result = await attempt(() => api('/api/admin/users/' + user.id, 'PUT', { is_admin: input.checked }),
-              'Admin access saved');
-            if (!result) input.checked = !input.checked;
-            input.disabled = false;
-          } }), 'Admin')))));
+  const results = el('div', { className: 'admin-card-grid' });
+  const search = el('input', { type: 'search', placeholder: 'Search users…', 'aria-label': 'Search users',
+    className: 'admin-user-search', oninput: showUsers });
+  const add = currentUser.demo_mode ? el('button', { type: 'button', className: 'primary', onclick: () =>
+    openAdminDialog('Create demo account', adminForm([
+      el('label', {}, 'Name', el('input', { name: 'name', maxlength: 60, required: true, autocomplete: 'off' })),
+      el('label', {}, 'Username', el('input', { name: 'username', maxlength: 30, pattern: '[A-Za-z0-9_]{3,30}',
+        required: true, autocomplete: 'off' })),
+      el('label', {}, 'Password', el('input', { name: 'password', type: 'password', minlength: 8, required: true,
+        autocomplete: 'new-password' })),
+    ], 'Create account', data => api('/api/admin/users', 'POST', data), 'Demo account created')) }, '+ Create account') : null;
+
+  function roles(user) {
+    if (user.is_admin) return ['Admin'];
+    const assigned = [];
+    if (user.is_organizer) assigned.push('Organizer');
+    if (user.is_captain) assigned.push('Captain');
+    if (user.is_player || !assigned.length) assigned.push('Player');
+    return assigned;
+  }
+
+  function permissionToggle(user, field, label, checked) {
+    return el('label', { className: 'actions' },
+      el('input', { type: 'checkbox', checked, disabled: user.id === currentUser.id,
+        'aria-label': label + ' for ' + user.name, onchange: async event => {
+          const input = event.currentTarget;
+          input.disabled = true;
+          const value = field === 'is_disabled' ? !input.checked : input.checked;
+          const result = await attempt(() => api('/api/admin/users/' + user.id, 'PUT', { [field]: value }),
+            field === 'is_disabled' && value ? 'Account suspended' : 'Access saved');
+          if (result) {
+            user[field] = value;
+            input.closest('.admin-user').querySelector('.admin-user-roles').replaceChildren(...roleBadges(user));
+          } else {
+            input.checked = !input.checked;
+          }
+          input.disabled = false;
+        } }), label);
+  }
+
+  function roleBadges(user) {
+    const labels = roles(user).map(role => badge(role, role.toLowerCase()));
+    if (user.is_disabled) labels.push(badge('Suspended', 'rejected'));
+    return labels;
+  }
+
+  function showUsers() {
+    const term = search.value.trim().toLowerCase();
+    const matches = users.filter(user =>
+      [user.name, user.username, ...roles(user)].some(value => value.toLowerCase().includes(term)));
+    results.replaceChildren(...(matches.length ? matches.map(user => el('article', { className: 'admin-panel admin-user' },
+      el('div', {},
+        el('h3', {}, user.name), el('span', { className: 'admin-subtle' }, '@' + user.username),
+        el('div', { className: 'admin-user-roles' }, roleBadges(user))),
+      currentUser.demo_mode
+        ? (user.is_admin ? null : permissionToggle(user, 'is_disabled', 'Active', !user.is_disabled))
+        : permissionToggle(user, 'is_admin', 'Admin access', !!user.is_admin)))
+      : [emptyNote('No users match that search.')]));
+  }
+
+  showUsers();
+  return el('section', { className: 'admin-detail admin-directory' },
+    el('div', { className: 'admin-heading' }, el('h2', {}, 'Users'), add),
+    search, results);
 }
 
 Screens.admin = async function ({ section = 'tournaments', id, view = 'overview' }) {

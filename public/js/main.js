@@ -25,6 +25,7 @@ function drawTopBar() {
   const bar = document.getElementById('topbar');
   bar.hidden = !currentUser;
   if (!currentUser) return;
+  document.getElementById('demo-indicator').hidden = !demoMode;
   document.getElementById('welcome').textContent = `Welcome ${currentUser.name.split(' ')[0]}!`;
   const link = (href, text) => el('a', { href, className: location.hash.startsWith(href) ? 'active' : '' }, text);
   document.getElementById('nav').replaceChildren(...[
@@ -92,6 +93,7 @@ window.addEventListener('hashchange', render);
   try {
     const response = await fetch('/api/me');
     currentUser = response.ok ? await response.json() : null;
+    demoMode = currentUser?.demo_mode ?? (await api('/api/site')).demo_mode;
   } catch (_) {
     currentUser = null;
   }

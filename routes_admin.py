@@ -7,7 +7,8 @@ from flask import Blueprint, g, request
 
 import db
 from db import query
-from permissions import admin_required
+from permissions import admin_required, demo_mode
+from security import account_values, hash_password
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 
@@ -207,13 +208,53 @@ def remove_organizer(tournament_id, user_id):
 @admin_required
 def list_users():
     # never send password hashes to the browser
-    return query("SELECT id, username, name, is_admin, created_at FROM user ORDER BY id")
+    return query("""SELECT u.id, u.username, u.name, u.is_admin, u.is_disabled, u.created_at,
+                           EXISTS (SELECT 1 FROM tournament_organizer WHERE user_id=u.id) AS is_organizer,
+                           EXISTS (SELECT 1 FROM team WHERE captain_user_id=u.id) AS is_captain,
+                           EXISTS (SELECT 1 FROM team_member m JOIN team t ON t.id=m.team_id
+                                   WHERE m.user_id=u.id AND t.captain_user_id!=u.id) AS is_player
+                    FROM user u ORDER BY u.is_admin DESC, u.name COLLATE NOCASE, u.id""")
+
+
+@admin_bp.post("/users")
+@admin_required
+def create_demo_user():
+    if not demo_mode():
+        return {"error": "Demo account creation is available on the demo site"}, 403
+    data = body()
+    if isinstance(data, dict) and "is_admin" in data:
+        return {"error": "The demo has one admin"}, 403
+    try:
+        username, name, password = account_values(data)
+        result = query("INSERT INTO user (username, name, password_hash) VALUES (?, ?, ?)",
+                       username, name, hash_password(password), write=True)
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
+    except db.IntegrityError:
+        return {"error": "That username is taken"}, 400
+    return {"id": result["last_id"]}, 201
 
 
 @admin_bp.put("/users/<int:user_id>")
 @admin_required
 def update_user(user_id):
     data = body()
+    if not isinstance(data, dict):
+        return {"error": "Enter the account changes"}, 400
+    if demo_mode():
+        if "is_admin" in data:
+            return {"error": "The demo has one admin"}, 403
+        disabled = data.get("is_disabled")
+        if not isinstance(disabled, bool):
+            return {"error": "Choose whether the account is active"}, 400
+        result = query("""UPDATE user SET is_disabled=?,
+                          session_version=session_version + (is_disabled != ?)
+                          WHERE id=? AND is_admin=0""", int(disabled), int(disabled), user_id, write=True)
+        if not result["changes"]:
+            if user_id == g.user["id"]:
+                return {"error": "The demo admin account must stay active"}, 403
+            return {"error": "User not found"}, 404
+        return {"ok": True}
     if user_id == g.user["id"] and not data.get("is_admin"):
         return {"error": "You can't remove your own admin access"}, 400
     result = query("UPDATE user SET is_admin=? WHERE id=?", 1 if data.get("is_admin") else 0, user_id, write=True)

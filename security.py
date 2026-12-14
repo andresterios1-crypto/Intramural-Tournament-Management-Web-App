@@ -20,6 +20,21 @@ ITERATIONS = 100_000
 USERNAME = re.compile(r"[a-zA-Z0-9_]{3,30}")
 
 
+def account_values(data):
+    if not isinstance(data, dict):
+        raise ValueError("Enter your account details")
+    username = data.get("username")
+    name = data.get("name")
+    password = data.get("password")
+    if not isinstance(username, str) or not USERNAME.fullmatch(username.strip()):
+        raise ValueError("Username must be 3-30 letters, numbers or _")
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60:
+        raise ValueError("Enter your name")
+    if not isinstance(password, str) or len(password) < 8:
+        raise ValueError("Password must be at least 8 characters")
+    return username.strip(), name.strip(), password
+
+
 def claim_hash(code):
     return hashlib.sha256(code.encode()).hexdigest()
 

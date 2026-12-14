@@ -50,9 +50,12 @@ Screens.login = function () {
   return el('div', { className: 'login-page' },
     el('div', { className: 'login-card' },
       el('h1', {}, 'IM Tournaments'),
-      el('p', { className: 'muted' }, 'Find intramural tournaments, register your team, and follow the bracket.'),
+      demoMode ? el('p', { className: 'demo-label' }, 'Demo workspace')
+        : el('p', { className: 'muted' }, 'Find intramural tournaments, register your team, and follow the bracket.'),
       el('div', { className: 'tabs' }, loginTab, signupTab),
-      form));
+      form,
+      demoMode ? null : el('p', { className: 'login-demo' },
+        el('a', { href: 'https://intramural-tournament-demo.pages.dev' }, 'Open the demo workspace'))));
 };
 
 Screens.claim = async function ({ code }) {

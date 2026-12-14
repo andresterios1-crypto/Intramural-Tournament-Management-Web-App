@@ -12,8 +12,8 @@ from flask import Flask, g, request, session
 
 import db
 from db import query
-from permissions import login_required, organizes_anything
-from security import USERNAME, claim_hash, hash_password, verify_password
+from permissions import demo_mode, login_required, organizes_anything
+from security import account_values, claim_hash, hash_password, verify_password
 from routes_teams import teams_bp
 from routes_organizer import organizer_bp
 from routes_admin import admin_bp
@@ -25,6 +25,7 @@ app = Flask(__name__, static_folder="public", static_url_path="")
 app.config["SECRET_KEY"] = os.environ.get("SESSION_SECRET", "dev-only-secret-change-me-before-deploying")
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["DEMO_MODE"] = os.environ.get("DEMO_MODE") == "1"
 
 app.teardown_appcontext(db.close_db)
 app.register_blueprint(teams_bp)
@@ -38,7 +39,11 @@ def load_user():
     g.user = None
     user_id = session.get("user_id")
     if user_id is not None:
-        g.user = query("SELECT id, username, name, is_admin FROM user WHERE id=?", user_id, one=True)
+        g.user = query("""SELECT id, username, name, is_admin FROM user
+                          WHERE id=? AND session_version=? AND is_disabled=0""",
+                       user_id, session.get("session_version", 0), one=True)
+        if g.user is None:
+            session.clear()
 
     # Changes must come from our own pages as JSON. Other websites can't send
     # JSON to us without the browser asking first, so this blocks forged requests.
@@ -55,30 +60,27 @@ def home():
     return app.send_static_file("index.html")
 
 
+@app.get("/api/site")
+def site_info():
+    return {"demo_mode": demo_mode()}
+
+
 def user_info():
-    return {**g.user, "is_admin": bool(g.user["is_admin"]), "is_organizer": organizes_anything()}
+    return {**g.user, "is_admin": bool(g.user["is_admin"]), "is_organizer": organizes_anything(),
+            "demo_mode": demo_mode()}
 
 
-def sign_in(user_id):
+def sign_in(user_id, status=200, *, team_id=None):
     session.clear()
+    user = query("""SELECT id, username, name, is_admin, session_version
+                    FROM user WHERE id=? AND is_disabled=0""", user_id, one=True)
+    if user is None:
+        return {"error": "Wrong username or password"}, 401
     session["user_id"] = user_id
-    g.user = query("SELECT id, username, name, is_admin FROM user WHERE id=?", user_id, one=True)
-    return user_info()
-
-
-def account_values(data):
-    if not isinstance(data, dict):
-        raise ValueError("Enter your account details")
-    username = data.get("username")
-    name = data.get("name")
-    password = data.get("password")
-    if not isinstance(username, str) or not USERNAME.fullmatch(username.strip()):
-        raise ValueError("Username must be 3-30 letters, numbers or _")
-    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60:
-        raise ValueError("Enter your name")
-    if not isinstance(password, str) or len(password) < 8:
-        raise ValueError("Password must be at least 8 characters")
-    return username.strip(), name.strip(), password
+    session["session_version"] = user["session_version"]
+    g.user = {key: user[key] for key in ("id", "username", "name", "is_admin")}
+    info = user_info()
+    return (info if team_id is None else {"user": info, "team_id": team_id}), status
 
 
 @app.post("/api/signup")
@@ -95,7 +97,7 @@ def signup():
     except db.IntegrityError:
         return {"error": "That username is taken"}, 400
 
-    return sign_in(result["last_id"]), 201
+    return sign_in(result["last_id"], 201)
 
 
 CLAIMABLE_PLAYER = """FROM provisional_player p JOIN team t ON t.id=p.team_id
@@ -153,13 +155,14 @@ def claim_account(code):
     if not changed[0]:
         return unavailable_claim()
     user = query("SELECT id FROM user WHERE username=?", username, one=True)
-    return {"user": sign_in(user["id"]), "team_id": player["team_id"]}, 201
+    return sign_in(user["id"], 201, team_id=player["team_id"])
 
 
 @app.post("/api/login")
 def login():
     data = request.get_json(silent=True) or {}
-    user = query("SELECT * FROM user WHERE username=?", str(data.get("username", "")).strip(), one=True)
+    user = query("SELECT id, password_hash FROM user WHERE username=? AND is_disabled=0",
+                 str(data.get("username", "")).strip(), one=True)
     if user is None or not verify_password(user["password_hash"], str(data.get("password", ""))):
         return {"error": "Wrong username or password"}, 401
     return sign_in(user["id"])

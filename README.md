@@ -3,15 +3,19 @@
 CSE 108 final project. Students find intramural tournaments, register teams, invite teammates,
 and follow live brackets. Organizers approve teams, publish brackets and record scores.
 
-[Open the live demo](https://intramural-tournament.pages.dev)
+[Open the demo workspace](https://intramural-tournament-demo.pages.dev) · [Open the main site](https://intramural-tournament.pages.dev)
 
 ## Live demo accounts
 
 | Persona | Username | Password | What to try |
 |---|---|---|---|
-| Tournament organizer | `organizer` | `Password` | Open **My Teams** to manage the Demo Volleyball Tournament. |
-| Team captain | `captain` | `Password` | Open **Demo Team** to manage the roster, add provisional players, and copy invite links. |
-| Player | `player` | `Password` | Open **My Teams** to view Demo Team and its games. |
+| Demo admin | `admin` | Shared privately | Open **Admin → Users** to search, create, suspend, and reactivate demo accounts. |
+| Tournament organizer | `organizer`, `organizer2` | `Password` | Open **My Teams** to manage the tournaments assigned to that account. |
+| Team captain | `captain`, `captain2` | `Password` | Open a team you captain to manage its roster and copy invite links. |
+| Player | `player`, `player2` | `Password` | Open **My Teams** to see your rosters, upcoming games, and results. |
+
+The demo runs on its own Pages site, API Worker, and D1 database. It has one administrator.
+Organizer and captain permissions apply to assigned tournaments and teams, so several accounts can hold those roles.
 
 ## Run it locally
 
@@ -22,8 +26,8 @@ uv run --no-dev python app.py    # http://localhost:8000
 uv run --no-dev python -m unittest discover tests
 ```
 
-For a local database created before provisional players were added, run
-`sqlite3 instance/intramural.db < migrations/0002_provisional_players.sql` to keep your existing data.
+To upgrade an existing local database, apply any pending SQL files in `migrations/` in order
+with `sqlite3 instance/intramural.db < migrations/<file>.sql`.
 
 Every demo password is `password`.
 
@@ -84,7 +88,7 @@ With Node, Wrangler, and uv installed, run from the repository root:
 
 ```sh
 wrangler d1 migrations apply DB --remote
-uv run pywrangler deploy
+uv run pywrangler deploy --env ""
 ```
 
 Set the `SESSION_SECRET` Worker secret once, using a securely generated value.
@@ -101,6 +105,23 @@ and Functions:
 cd pages
 wrangler pages deploy ../public --project-name intramural-tournament --branch main --force
 ```
+
+### Demo deployment
+
+Run migrations and deploy the demo Worker from the repository root. Give the demo Worker its own
+`SESSION_SECRET` with `wrangler secret put SESSION_SECRET --env demo`.
+
+```sh
+wrangler d1 migrations apply DB --env demo --remote
+uv run pywrangler deploy --env demo
+cd pages
+wrangler pages deploy ../public --config wrangler.demo.toml --project-name intramural-tournament-demo --branch main --force
+```
+
+For a fresh demo database, generate a data-only import with
+`uv run python demo_seed.py /tmp/intramural-demo-seed.sql` from the repository root and enter
+the private admin password when prompted. Import the file with
+`wrangler d1 execute DB --env demo --remote --file /tmp/intramural-demo-seed.sql`.
 
 Use the local seed data for demos on your machine. For a fresh public deployment,
 the first admin should create a personal account through the site. Verify their

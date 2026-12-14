@@ -52,6 +52,36 @@ class WorkflowTests(unittest.TestCase):
         self.ok(c.post("/api/logout", json={}))
         self.ok(c.get("/api/me"), 401)
 
+    def test_demo_admin_manages_only_nonadmin_accounts_and_revokes_sessions(self):
+        admin = client("admin")
+        details = {"name": "Demo Test Player", "username": "demo_test_player", "password": "long_demo_password"}
+        self.assertFalse(self.ok(admin.get("/api/site"))["demo_mode"])
+        self.ok(admin.post("/api/admin/users", json=details), 403)
+        with self.subTest("demo"):
+            app.config["DEMO_MODE"] = True
+            self.addCleanup(app.config.__setitem__, "DEMO_MODE", False)
+            self.assertTrue(self.ok(client().get("/api/site"))["demo_mode"])
+            self.assertTrue(self.ok(admin.get("/api/me"))["demo_mode"])
+            self.ok(client("alex").post("/api/admin/users", json=details), 403)
+            self.ok(admin.post("/api/admin/users", json={**details, "is_admin": True}), 403)
+            user_id = self.ok(admin.post("/api/admin/users", json=details), 201)["id"]
+            self.ok(admin.post("/api/admin/users", json=details), 400)
+            path = f"/api/admin/users/{user_id}"
+            self.ok(admin.put(path, json={"is_admin": True}), 403)
+            self.ok(admin.put("/api/admin/users/1", json={"is_disabled": True}), 403)
+
+            player = client()
+            credentials = {"username": details["username"], "password": details["password"]}
+            self.ok(player.post("/api/login", json=credentials))
+            self.ok(admin.put(path, json={"is_disabled": True}))
+            self.ok(client().post("/api/login", json=credentials), 401)
+            self.ok(admin.put(path, json={"is_disabled": False}))
+            self.ok(player.get("/api/me"), 401)
+            self.ok(player.post("/api/login", json=credentials))
+            users = self.ok(admin.get("/api/admin/users"))
+            self.assertEqual([u["username"] for u in users if u["is_admin"]], ["admin"])
+            self.assertNotIn("password_hash", next(u for u in users if u["id"] == user_id))
+
     def test_writes_need_json(self):
         c = client("alex")
         self.ok(c.post("/api/teams/1/invite/reset", data="x"), 415)

@@ -1,28 +1,3 @@
-.admin-view {
-  --admin-ink: #171c35;
-  --admin-muted: #535e77;
-  --admin-accent: #353fa6;
-  --admin-accent-dark: #232c83;
-  --admin-selected: #edeeff;
-  --admin-edge: #d7dcec;
-  --admin-canvas: #fafbff;
-  background: var(--admin-canvas);
-  color: var(--admin-ink);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-
-.admin-view #topbar {
-  min-height: 60px;
-  background: #2a347f;
-  padding-inline: clamp(16px, 2.1vw, 32px);
-  gap: 16px 32px;
-}
-
-.admin-view #nav a.active {
-  text-underline-offset: 5px;
-  text-decoration-thickness: 2px;
-}
-
 .admin-view #screen { max-width: none; padding: 0; }
 
 .admin-workspace {
@@ -40,7 +15,7 @@
 
 .admin-sidebar {
   background: #f2f4fb;
-  border-right: 1px solid var(--admin-edge);
+  border-right: 1px solid var(--edge);
   padding: clamp(20px, 2vw, 32px) clamp(12px, 1.45vw, 24px);
 }
 
@@ -49,7 +24,7 @@
 
 .admin-sidebar nav a,
 .admin-tournament-tabs a {
-  color: var(--admin-ink);
+  color: var(--ink);
   text-decoration: none;
   font-weight: 600;
 }
@@ -62,18 +37,18 @@
 }
 
 .admin-sidebar nav a[aria-current="page"] {
-  color: var(--admin-accent-dark);
+  color: var(--accent-dark);
   background: #e1e4fc;
-  border-left-color: var(--admin-accent);
+  border-left-color: var(--accent);
 }
 
 .admin-sidebar nav a:hover, .admin-tournament-tabs a:hover {
-  background: var(--admin-selected);
+  background: var(--tint);
 }
 
 .admin-tournament-list {
-  background: #fff;
-  border-right: 1px solid var(--admin-edge);
+  background: var(--surface);
+  border-right: 1px solid var(--edge);
   padding: clamp(16px, 1.5vw, 24px);
   padding-top: clamp(24px, 2.5vw, 38px);
 }
@@ -90,33 +65,11 @@
 .admin-workspace h2 { font-size: clamp(20px, 1.7vw, 28px); letter-spacing: -.025em; }
 .admin-workspace .admin-heading h2, .admin-workspace .admin-heading h3 { margin: 0; }
 .admin-workspace h3 { font-size: clamp(17px, 1.35vw, 22px); letter-spacing: -.015em; }
-.admin-workspace a { color: var(--admin-accent-dark); }
-.admin-subtle, .admin-workspace .muted { color: var(--admin-muted); }
+.admin-workspace a { color: var(--accent-dark); }
+.admin-subtle, .admin-workspace .muted { color: var(--muted); }
 .admin-subtle { display: block; font-size: .9em; }
 
-.admin-workspace button, .admin-workspace .button {
-  padding: 8px 12px;
-  border: 1px solid #c7cde1;
-  border-radius: 7px;
-  background: #fff;
-  font-weight: 600;
-  color: var(--admin-ink);
-}
-
-.admin-workspace button:hover:not(:disabled), .admin-workspace .button:hover {
-  background: var(--admin-selected);
-  border-color: #a3abe0;
-}
-
-.admin-workspace button.primary {
-  background: var(--admin-accent);
-  border-color: var(--admin-accent);
-  color: #fff;
-}
-
-.admin-workspace button.primary:hover:not(:disabled) { background: var(--admin-accent-dark); }
-.admin-workspace button.danger { color: #a32729; }
-.admin-workspace .admin-outline { color: var(--admin-accent-dark); border-color: #a1aae0; }
+.admin-workspace .admin-outline { color: var(--accent-dark); border-color: #a1aae0; }
 
 .admin-workspace input:not([type="checkbox"]),
 .admin-workspace select,
@@ -126,12 +79,10 @@
   padding: 9px 11px;
   border: 1px solid #bfc7df;
   border-radius: 7px;
-  color: var(--admin-ink);
-  background: #fff;
+  color: var(--ink);
+  background: var(--surface);
 }
 
-.admin-view :focus-visible { outline: 2px solid #4655d7; outline-offset: 3px; }
-.admin-view #topbar :focus-visible { outline-color: white; }
 .admin-tournament-results { display: grid; gap: 10px; margin-top: 16px; }
 
 .admin-tournament-item {
@@ -140,17 +91,17 @@
   justify-items: start;
   gap: 5px;
   padding: 13px 28px 13px 13px;
-  border: 1px solid var(--admin-edge);
+  border: 1px solid var(--edge);
   border-left: 4px solid transparent;
   border-radius: 9px;
-  color: var(--admin-ink);
-  background: #fff;
+  color: var(--ink);
+  background: var(--surface);
   text-decoration: none;
 }
 
-.admin-workspace .admin-tournament-item { color: var(--admin-ink); }
-.admin-tournament-item:hover, .admin-tournament-item[aria-current="page"] { background: var(--admin-selected); }
-.admin-tournament-item[aria-current="page"] { border-left-color: var(--admin-accent); }
+.admin-workspace .admin-tournament-item { color: var(--ink); }
+.admin-tournament-item:hover, .admin-tournament-item[aria-current="page"] { background: var(--tint); }
+.admin-tournament-item[aria-current="page"] { border-left-color: var(--accent); }
 .admin-tournament-name { font-weight: 700; line-height: 1.3; }
 .admin-chevron { position: absolute; inset: 50% 12px auto auto; translate: 0 -50%; font-size: 24px; }
 
@@ -158,7 +109,7 @@
 .admin-detail-header { margin-bottom: clamp(22px, 2.7vw, 42px); }
 .admin-detail-header h2 { font-size: clamp(25px, 2.35vw, 37px); line-height: 1.16; margin: 6px 0 12px; }
 .admin-detail-meta, .admin-detail-meta > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.admin-detail-meta { justify-content: space-between; color: var(--admin-muted); }
+.admin-detail-meta { justify-content: space-between; color: var(--muted); }
 
 .admin-tournament-tabs {
   display: flex;
@@ -175,9 +126,9 @@
 }
 
 .admin-tournament-tabs a[aria-current="page"] {
-  background: var(--admin-selected);
-  border-bottom-color: var(--admin-accent);
-  color: var(--admin-accent-dark);
+  background: var(--tint);
+  border-bottom-color: var(--accent);
+  color: var(--accent-dark);
 }
 
 .admin-overview-grid, .admin-card-grid, .admin-content-stack { display: grid; gap: clamp(12px, 1.4vw, 22px); }
@@ -187,9 +138,9 @@
 
 .admin-panel {
   min-width: 0;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid #cbd2e7;
-  border-radius: 11px;
+  border-radius: var(--radius);
   padding: clamp(13px, 1.5vw, 23px);
 }
 
@@ -206,26 +157,18 @@
   gap: 8px 12px;
 }
 
-.admin-summary-row { padding: 10px 0; border-top: 1px solid var(--admin-edge); }
-.admin-summary-row:last-child { border-bottom: 1px solid var(--admin-edge); }
+.admin-summary-row { padding: 10px 0; border-top: 1px solid var(--edge); }
+.admin-summary-row:last-child { border-bottom: 1px solid var(--edge); }
 .admin-summary-row a { font-weight: 600; }
 .admin-summary-row > button { flex: 0 0 auto; }
 .admin-user h3 { margin: 0 0 4px; }
+.admin-user .actions { flex: 0 0 auto; }
+.admin-user-roles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.admin-workspace .admin-user-search { max-width: 420px; margin-bottom: 16px; }
 
 .admin-roster-count { flex-shrink: 0; font-variant-numeric: tabular-nums; }
 
-.admin-workspace .badge {
-  padding: 4px 8px;
-  border-radius: 7px;
-  background: #ebedf5;
-  color: #374157;
-  white-space: nowrap;
-  font-size: .8rem;
-  font-weight: 600;
-}
-.admin-workspace .badge-open, .admin-workspace .badge-approved { background: #dcf5e2; color: #176131; }
-.admin-workspace .badge-closed, .admin-workspace .badge-pending { background: #fff1c8; color: #774709; }
-.admin-workspace .badge-rejected { background: #fde8e8; color: #9e3031; }
+.admin-workspace .badge { white-space: nowrap; }
 
 .admin-overview-links { display: flex; flex-wrap: wrap; gap: 10px 18px; font-weight: 600; }
 .admin-team-tournament { margin: 0 0 10px; }
@@ -236,7 +179,7 @@
   gap: 12px;
 }
 
-.admin-team-facts dt { color: var(--admin-muted); font-size: .85em; margin-bottom: 2px; }
+.admin-team-facts dt { color: var(--muted); font-size: .85em; margin-bottom: 2px; }
 .admin-team-facts dd { margin: 0; font-weight: 600; }
 .admin-form { max-width: 620px; }
 .admin-form label { font-weight: 600; }
@@ -246,13 +189,12 @@
   width: min(92vw, 520px);
   max-height: 90dvh;
   margin: auto;
-  color: var(--admin-ink);
+  color: var(--ink);
 }
-.admin-dialog::backdrop { background: #151c43aa; }
 
 @media (max-width: 850px) {
   .admin-workspace, .admin-workspace.admin-split { grid-template-columns: minmax(220px, 32%) minmax(0, 1fr); }
-  .admin-sidebar { grid-column: 1 / -1; border: 0; border-bottom: 1px solid var(--admin-edge); padding: 10px 14px; }
+  .admin-sidebar { grid-column: 1 / -1; border: 0; border-bottom: 1px solid var(--edge); padding: 10px 14px; }
   .admin-sidebar h2 { margin: 2px 4px 8px; }
   .admin-sidebar nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .admin-sidebar nav a { padding: 8px; text-align: center; border-left: 0; }
@@ -261,7 +203,7 @@
 
 @media (max-width: 620px) {
   .admin-workspace, .admin-workspace.admin-split { grid-template-columns: minmax(0, 1fr); }
-  .admin-tournament-list { border: 0; border-bottom: 1px solid var(--admin-edge); padding: 16px; }
+  .admin-tournament-list { border: 0; border-bottom: 1px solid var(--edge); padding: 16px; }
   .admin-tournament-results { max-height: min(38dvh, 260px); overflow-y: auto; padding: 4px; margin-inline: -4px; }
   .admin-detail { padding: 16px; }
   .admin-detail-header { margin-bottom: 20px; }

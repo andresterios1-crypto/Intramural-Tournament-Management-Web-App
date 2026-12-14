@@ -6,9 +6,14 @@ the front end only uses them to decide which buttons to show.
 """
 from functools import wraps
 
-from flask import g
+from flask import current_app, g, request
 
 from db import query
+
+
+def demo_mode():
+    env = request.environ.get("workers.env")
+    return getattr(env, "DEMO_MODE", "") == "1" if env is not None else current_app.config["DEMO_MODE"]
 
 
 def login_required(fn):
