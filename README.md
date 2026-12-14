@@ -3,6 +3,8 @@
 CSE 108 final project. Students find intramural tournaments, register teams, invite teammates,
 and follow live brackets. Organizers approve teams, publish brackets and record scores.
 
+[Open the live demo](https://intramural-tournament.pages.dev)
+
 ## Run it locally
 
 ```sh
