@@ -6,7 +6,7 @@ workers_dev = false
 preview_urls = false
 
 [build]
-command = "mkdir -p .worker-build && cp app.py bracket.py db.py permissions.py routes_*.py security.py worker.py .worker-build/"
+command = "mkdir -p .worker-build && find .worker-build -maxdepth 1 -type f -name 'routes_*.py' -delete && cp app.py bracket.py db.py permissions.py routes_*.py security.py worker.py .worker-build/"
 
 [[d1_databases]]
 binding = "DB"
