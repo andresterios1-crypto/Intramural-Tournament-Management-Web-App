@@ -5,6 +5,7 @@ Run locally:   python seed.py   (once, makes instance/intramural.db with demo da
 """
 import os
 import re
+import secrets
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
@@ -84,6 +85,13 @@ def sign_in(user_id, status=200, *, team_id=None):
     return (info if team_id is None else {"user": info, "team_id": team_id}), status
 
 
+@app.get("/api/demo/registration")
+def demo_registration():
+    if not demo_mode():
+        return {"error": "Unavailable"}, 404
+    return query("SELECT id, name FROM tournament WHERE status='open' ORDER BY name")
+
+
 @app.post("/api/signup")
 def signup():
     data = request.get_json(silent=True) or {}
@@ -92,13 +100,32 @@ def signup():
     except ValueError as exc:
         return {"error": str(exc)}, 400
 
+    role = data.get("persona", "player")
+    if role not in ("admin", "captain", "player") or ("persona" in data and not demo_mode()):
+        return {"error": "Persona selection is available on the demo site"}, 400
+    statements = [("INSERT INTO user (username, password_hash, name, is_admin) VALUES (?, ?, ?, ?)",
+                   (username, hash_password(password), name, int(role == "admin")))]
+    if role == "captain":
+        team = str(data.get("team_name") or "").strip()
+        if not 1 <= len(team) <= 40:
+            return {"error": "Enter a team name of 1–40 characters"}, 400
+        code = secrets.token_urlsafe(18)
+        statements.extend([
+            ("""INSERT INTO team (tournament_id, name, captain_user_id, invite_code)
+                VALUES ((SELECT id FROM tournament WHERE id=? AND status='open'), ?,
+                        (SELECT id FROM user WHERE username=?), ?)""",
+             (data.get("tournament_id"), team, username, code)),
+            ("""INSERT INTO team_member (team_id, user_id, tournament_id)
+                SELECT id, captain_user_id, tournament_id FROM team WHERE invite_code=?""", (code,)),
+        ])
     try:
-        result = query("INSERT INTO user (username, password_hash, name) VALUES (?, ?, ?)",
-                       username, hash_password(password), name, write=True)
-    except db.IntegrityError:
+        db.batch(statements)
+    except db.IntegrityError as exc:
+        if "team." in str(exc):
+            return {"error": "Choose an open tournament and an available team name"}, 400
         return {"error": "That username is taken"}, 400
-
-    return sign_in(result["last_id"], 201)
+    user = query("SELECT id FROM user WHERE username=?", username, one=True)
+    return sign_in(user["id"], 201)
 
 
 CLAIMABLE_PLAYER = """FROM provisional_player p JOIN team t ON t.id=p.team_id

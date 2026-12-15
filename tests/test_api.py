@@ -53,6 +53,21 @@ class WorkflowTests(unittest.TestCase):
         self.ok(c.post("/api/logout", json={}))
         self.ok(c.get("/api/me"), 401)
 
+    def test_demo_signup_personas(self):
+        details = {"name": "Demo visitor", "username": "visitor99", "password": "test_password"}
+        visitor = client()
+        self.ok(visitor.post("/api/signup", json={**details, "persona": "admin"}), 400)
+        app.config["DEMO_MODE"] = True
+        self.addCleanup(app.config.__setitem__, "DEMO_MODE", False)
+        self.assertTrue(self.ok(visitor.post("/api/signup", json={**details, "persona": "admin"}), 201)["is_admin"])
+        self.ok(visitor.get("/api/admin/users"))
+        player = self.ok(client().post("/api/signup", json={**details, "username": "visitor98", "persona": "player"}), 201)
+        self.assertFalse(player["is_admin"] or player["captain_view"])
+        captain = {**details, "username": "visitor97", "persona": "captain", "team_name": "Winter Foxes"}
+        self.ok(visitor.post("/api/signup", json={**captain, "tournament_id": -1}), 400)
+        tournament = self.ok(visitor.get("/api/demo/registration"))[0]
+        self.assertTrue(self.ok(visitor.post("/api/signup", json={**captain, "tournament_id": tournament["id"]}), 201)["captain_view"])
+
     def test_demo_admin_manages_only_nonadmin_accounts_and_revokes_sessions(self):
         admin = client("admin")
         details = {"name": "Demo Test Player", "username": "demo_test_player", "password": "long_demo_password"}

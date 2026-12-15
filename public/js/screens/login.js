@@ -1,14 +1,23 @@
 // Sign in and sign up (one screen, two tabs)
 
-Screens.login = function () {
+Screens.login = async function () {
   let mode = 'login';
   const message = el('p', { className: 'form-error' });
   const nameRow = el('label', {}, 'Your name', el('input', { name: 'name', autocomplete: 'name', maxlength: 60 }));
   const submit = el('button', { type: 'submit', className: 'primary wide' }, 'Sign in');
   const passwordInput = el('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' });
 
+  const tournaments = demoMode ? await api('/api/demo/registration') : [];
+  const persona = el('select', { name: 'persona', onchange: () => setMode(mode) },
+    ['Player', 'Captain', 'Admin'].map(label => el('option', { value: label.toLowerCase() }, label)));
+  const teamName = el('input', { name: 'team_name', maxlength: 40 });
+  const tournament = el('select', { name: 'tournament_id' },
+    tournaments.map(t => el('option', { value: t.id }, t.name)));
+  const personaRow = el('label', {}, 'Demo persona', persona);
+  const teamRow = el('label', {}, 'Team name', teamName);
+  const tournamentRow = el('label', {}, 'Open tournament', tournament);
   const form = el('form', { className: 'stack', onsubmit: send },
-    nameRow,
+    nameRow, demoMode ? [personaRow, teamRow, tournamentRow] : null,
     el('label', {}, 'Username', el('input', { name: 'username', required: true, autocomplete: 'username', maxlength: 30 })),
     el('label', {}, 'Password', passwordInput),
     message,
@@ -19,6 +28,11 @@ Screens.login = function () {
 
   function setMode(next) {
     mode = next;
+    const picking = demoMode && mode === 'signup';
+    personaRow.hidden = persona.disabled = !picking;
+    const captain = picking && persona.value === 'captain';
+    teamRow.hidden = tournamentRow.hidden = teamName.disabled = tournament.disabled = !captain;
+    teamName.required = tournament.required = captain;
     loginTab.classList.toggle('active', mode === 'login');
     signupTab.classList.toggle('active', mode === 'signup');
     nameRow.hidden = mode === 'login';

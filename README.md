@@ -8,6 +8,8 @@ schedules games, publishes brackets, and confirms official results.
 
 ## Live demo accounts
 
+On the demo site, **Create account** lets anyone choose Player, Captain, or Admin. Captains register a team in an open tournament. Each new admin manages the shared demo database. Production signup creates an ordinary account, which an existing admin can promote.
+
 | Persona | Username | Password | What to try |
 |---|---|---|---|
 | Demo admin | `admin` | `CampusDemo-Admin-47!` | Open **Admin → Tournaments** to review entries, publish brackets, and confirm reports. Open **Admin → Users** to manage demo accounts. |

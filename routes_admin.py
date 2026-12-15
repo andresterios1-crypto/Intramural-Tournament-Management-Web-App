@@ -214,7 +214,7 @@ def create_demo_user():
         return {"error": "Demo account creation is available on the demo site"}, 403
     data = body()
     if isinstance(data, dict) and "is_admin" in data:
-        return {"error": "The demo has one admin"}, 403
+        return {"error": "Choose Admin on the demo signup page"}, 403
     try:
         username, name, password = account_values(data)
         result = query("INSERT INTO user (username, name, password_hash) VALUES (?, ?, ?)",
@@ -234,7 +234,7 @@ def update_user(user_id):
         return {"error": "Enter the account changes"}, 400
     if demo_mode():
         if "is_admin" in data:
-            return {"error": "The demo has one admin"}, 403
+            return {"error": "Choose Admin on the demo signup page"}, 403
         disabled = data.get("is_disabled")
         if not isinstance(disabled, bool):
             return {"error": "Choose whether the account is active"}, 400

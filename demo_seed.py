@@ -117,7 +117,6 @@ def winter_events():
 
 def render(admin_password):
     sql = [
-        "CREATE UNIQUE INDEX demo_single_admin ON user (is_admin) WHERE is_admin=1;",
         "INSERT INTO user (username, name, password_hash, is_admin) VALUES "
         f"('admin', 'Demo Admin', {quote(hash_password(admin_password))}, 1);",
     ]
