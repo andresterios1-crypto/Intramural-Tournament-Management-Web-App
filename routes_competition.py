@@ -226,20 +226,30 @@ def view_is_current(game, data):
                for key in ("team1_id", "team2_id", "result_token"))
 
 
-@competition_bp.post("/games/<int:game_id>/point")
+@competition_bp.post("/games/<int:game_id>/start", defaults={"starting": True})
+@competition_bp.post("/games/<int:game_id>/point", defaults={"starting": False})
 @admin_required
-def add_point(game_id):
+def add_point(game_id, starting):
     game, tournament, _ = load_game(game_id)
     if game is None:
         return {"error": "Game not found"}, 404
     data = request.get_json(silent=True)
-    if not isinstance(data, dict) or data.get("side") not in ("score1", "score2"):
+    if not isinstance(data, dict) or (not starting and data.get("side") not in ("score1", "score2")):
         return {"error": "Choose a team"}, 400
     if (not view_is_current(game, data) or tournament["status"] != "published"
             or game["winner_id"] or game["is_bye"] or not all((game["team1_id"], game["team2_id"]))):
         return {"error": STALE_GAME}, 409
     scores = [game["score1"] or 0, game["score2"] or 0]
-    scores[0 if data["side"] == "score1" else 1] += 1
+    if starting:
+        if game["score1"] is not None:
+            return {"error": "Game already started"}, 409
+    else:
+        delta = data.get("delta", 1)
+        if type(delta) is not int or delta not in (-1, 1):
+            return {"error": "Adjust one point at a time"}, 400
+        scores[0 if data["side"] == "score1" else 1] += delta
+        if min(scores) < 0:
+            return {"error": "Score cannot be negative"}, 400
     if max(scores) > 9999:
         return {"error": "Maximum score reached"}, 400
     changed = query("""UPDATE game SET score1=?, score2=?, result_token=?, updated_at=CURRENT_TIMESTAMP

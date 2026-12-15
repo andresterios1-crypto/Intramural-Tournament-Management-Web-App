@@ -14,12 +14,14 @@ Screens.tournaments = async function () {
 
   const list = tournaments.length
     ? el('div', { className: 'grid' }, tournaments.map(t =>
-        el('a', { className: 'card tournament-card', href: '#/t/' + t.id },
+        el('article', { className: 'card tournament-card' },
           el('div', { className: 'card-top' }, badge(t.sport, 'sport'), badge(STATUS_LABEL[t.status], t.status)),
-          el('h3', {}, t.name),
+          el('h3', {}, el('a', { href: '#/t/' + t.id }, t.name)),
           el('p', { className: 'muted' }, t.location || ''),
           el('p', {}, `${t.approved_teams} / ${t.bracket_size} teams approved`),
-          t.my_team_id ? el('p', { className: 'mine' }, 'You have a team here') : null)))
+          t.my_team_id ? el('p', { className: 'mine' }, 'You have a team here') : null,
+          (t.games || []).map(game => el('section', { className: 'stack' },
+            el('h4', {}, game.team1 + ' vs ' + game.team2), liveGameControls(game))))))
     : emptyNote('No tournaments yet.');
 
   return el('div', {}, el('h2', {}, 'Tournaments'), filters, list);

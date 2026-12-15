@@ -92,7 +92,18 @@ def tournaments():
     if sport_id:
         sql += " WHERE s.id=?"
         args.append(sport_id)
-    return query(sql + " ORDER BY t.id DESC", *args)
+    rows = query(sql + " ORDER BY t.id DESC", *args)
+    if g.user["is_admin"]:
+        by_id = {row["id"]: row for row in rows}
+        for row in rows:
+            row["games"] = []
+        where = "tr.status='published' AND gm.is_bye=0 AND gm.team1_id IS NOT NULL AND gm.team2_id IS NOT NULL"
+        if sport_id:
+            where += " AND tr.sport_id=?"
+        for game in game_rows(where, *([sport_id] if sport_id else []), include_result_token=True):
+            if game["tournament_id"] in by_id:
+                by_id[game["tournament_id"]]["games"].append(game)
+    return rows
 
 
 @teams_bp.get("/api/tournaments/<int:tournament_id>")
