@@ -12,7 +12,7 @@ from flask import Flask, g, request, session
 
 import db
 from db import query
-from permissions import demo_mode, login_required
+from permissions import captain_view, demo_mode, login_required
 from security import account_values, claim_hash, hash_password, verify_password
 from routes_teams import teams_bp
 from routes_competition import competition_bp, score_reports_bp
@@ -68,7 +68,7 @@ def site_info():
 
 def user_info():
     return {**g.user, "is_admin": bool(g.user["is_admin"]),
-            "demo_mode": demo_mode()}
+            "demo_mode": demo_mode(), "captain_view": captain_view()}
 
 
 def sign_in(user_id, status=200, *, team_id=None):

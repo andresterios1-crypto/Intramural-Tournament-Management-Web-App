@@ -28,7 +28,7 @@ function drawTopBar() {
   document.getElementById('welcome').textContent = `Welcome ${currentUser.name.split(' ')[0]}!`;
   const link = (href, text) => el('a', { href, className: location.hash.startsWith(href) ? 'active' : '' }, text);
   document.getElementById('nav').replaceChildren(...[
-    link('#/tournaments', 'Tournaments'),
+    currentUser.captain_view ? null : link('#/tournaments', 'Tournaments'),
     link('#/my', 'My Teams'),
     currentUser.is_admin ? link('#/admin', 'Admin') : null,
   ].filter(Boolean));
@@ -48,6 +48,10 @@ async function render() {
   }
   if (currentUser && hash === '#/login') {
     hash = '#/tournaments';
+    history.replaceState(null, '', hash);
+  }
+  if (currentUser?.captain_view && /^#\/(tournaments|t\/)/.test(hash)) {
+    hash = '#/my';
     history.replaceState(null, '', hash);
   }
   const oldManagement = hash.match(/^#\/manage\/(\d+)$/) || hash.match(/^#\/admin\/tournaments\/(\d+)\/organizers$/);

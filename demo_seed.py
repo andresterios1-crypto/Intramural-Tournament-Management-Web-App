@@ -97,6 +97,24 @@ def tournament_id(event):
     return f"(SELECT id FROM tournament WHERE name={quote(event['name'])} AND description={quote(event['description'])})"
 
 
+def winter_events():
+    clubs = [
+        ("Summit", ["captain", "player", "avery"]),
+        ("Harbor", ["captain2", "player2", "jordan"]),
+        ("West Hall", ["casey", "skyler", "cameron"]),
+        ("East Hall", ["quinn", "taylor", "reese"]),
+    ]
+    for index, title in enumerate(("Winter Classic", "Residence Cup", "Campus Invitational",
+                                   "Courtside Cup", "January Open", "Winter Finals")):
+        sport, venue = ("Demo Volleyball", "Rec Center") if index % 2 == 0 else ("3v3 Basketball", "Fieldhouse")
+        day = 4 + index * 4
+        yield dict(name=title, sport=sport, location=venue, description=f"January intramural series at {venue}.",
+                   status="published", teams=[(f"{name} {title}", "approved", members) for name, members in clubs],
+                   schedule=[(f"2027-01-{day:02}T18:00", venue + " Court 1", None),
+                             (f"2027-01-{day:02}T19:00", venue + " Court 2", None),
+                             (f"2027-01-{day+1:02}T19:00", venue + " Court 1", None)])
+
+
 def render(admin_password):
     sql = [
         "CREATE UNIQUE INDEX demo_single_admin ON user (is_admin) WHERE is_admin=1;",
@@ -111,7 +129,12 @@ def render(admin_password):
                    f"({quote(username(key))}, {quote(name)}, {quote(hash_password(secrets.token_urlsafe(48)))});")
     for name, low, high in sports:
         sql.append(f"INSERT INTO sport (name, min_roster, max_roster) VALUES ({quote(name)}, {low}, {high});")
-    for event in events:
+    return "\n".join(sql) + "\n" + render_events([*events, *winter_events()])
+
+
+def render_events(fixtures):
+    sql = []
+    for event in fixtures:
         sport = f"(SELECT id FROM sport WHERE name={quote(event['sport'])})"
         sql.append(f"INSERT INTO tournament (name, sport_id, location, description, status, bracket_size) VALUES "
                    f"({quote(event['name'])}, {sport}, {quote(event['location'])}, {quote(event['description'])}, "

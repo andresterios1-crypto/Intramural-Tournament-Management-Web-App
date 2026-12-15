@@ -125,7 +125,7 @@ Screens.team = async function ({ id }) {
     : team.is_member ? 'You are a player on this team.' : 'You are viewing this team.';
 
   return el('div', {},
-    el('p', {}, el('a', { href: '#/t/' + t.id }, '← ' + t.name)),
+    el('p', {}, currentUser.captain_view ? el('a', { href: '#/my' }, '← My Teams') : el('a', { href: '#/t/' + t.id }, '← ' + t.name)),
     el('div', { className: 'title-row' }, el('h2', {}, team.name), badge(team.status)),
     el('p', { className: 'muted' }, `${t.sport} · ${team.roster_size}/${t.max_roster} roster spots` +
       (team.provisional_count ? ` · ${team.provisional_count} provisional` : '') +

@@ -43,3 +43,8 @@ def is_captain(team):
 def is_member(team_id):
     return query("SELECT 1 FROM team_member WHERE team_id=? AND user_id=?",
                  team_id, g.user["id"], one=True) is not None
+
+
+def captain_view():
+    return bool(g.user and not g.user["is_admin"] and query(
+        "SELECT 1 FROM team WHERE captain_user_id=? LIMIT 1", g.user["id"], one=True))

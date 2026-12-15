@@ -7,7 +7,7 @@ from flask import Blueprint, g, request
 import db
 from bracket import round_name
 from db import query
-from permissions import is_captain, is_member, login_required
+from permissions import captain_view, is_captain, is_member, login_required
 from security import USERNAME, new_claim_link
 
 teams_bp = Blueprint("teams", __name__)
@@ -81,6 +81,8 @@ def sports():
 @teams_bp.get("/api/tournaments")
 @login_required
 def tournaments():
+    if captain_view():
+        return {"error": "Use My Teams to view your schedule"}, 403
     sql = """SELECT t.id, t.name, t.location, t.status, t.bracket_size, s.name AS sport, s.id AS sport_id,
                     (SELECT COUNT(*) FROM team WHERE tournament_id=t.id AND status='approved') AS approved_teams,
                     (SELECT m.team_id FROM team_member m WHERE m.tournament_id=t.id AND m.user_id=?) AS my_team_id
@@ -96,6 +98,8 @@ def tournaments():
 @teams_bp.get("/api/tournaments/<int:tournament_id>")
 @login_required
 def tournament_detail(tournament_id):
+    if captain_view():
+        return {"error": "Use My Teams to view your schedule"}, 403
     tournament = get_tournament(tournament_id)
     if tournament is None:
         return {"error": "Tournament not found"}, 404
@@ -113,6 +117,8 @@ def tournament_detail(tournament_id):
 @teams_bp.get("/api/tournaments/<int:tournament_id>/bracket")
 @login_required
 def bracket(tournament_id):
+    if captain_view():
+        return {"error": "Use My Teams to view your schedule"}, 403
     if get_tournament(tournament_id) is None:
         return {"error": "Tournament not found"}, 404
     return bracket_view(tournament_id)
@@ -166,6 +172,8 @@ def team_page(team_id):
     captain = is_captain(team)
     member = is_member(team_id)
     roster_visible = member or bool(g.user["is_admin"])
+    if not captain and captain_view():
+        return {"error": "Team not found"}, 404
     if not roster_visible and team["status"] != "approved":
         return {"error": "Team not found"}, 404
     roster = roster_of(team_id)
@@ -187,7 +195,8 @@ def team_page(team_id):
         "roster_size": len(members) + len(provisional),
         "provisional_count": len(provisional) if roster_visible else 0,
         "provisional_players": provisional if captain or g.user["is_admin"] else [],
-        "games": game_rows("(gm.team1_id=? OR gm.team2_id=?) AND gm.is_bye=0", team_id, team_id),
+        "games": game_rows("(gm.team1_id=? OR gm.team2_id=?) AND gm.is_bye=0" +
+                           (" AND gm.winner_id IS NULL" if captain and not g.user["is_admin"] else ""), team_id, team_id),
         # the page uses these to decide which buttons to show; the routes below check again
         "is_captain": captain,
         "is_member": member,
@@ -375,12 +384,17 @@ def my_teams():
                            (SELECT COUNT(*) FROM team_roster_slot WHERE team_id=t.id) AS players
                     FROM team_member m JOIN team t ON t.id=m.team_id
                     JOIN tournament tr ON tr.id=t.tournament_id JOIN sport s ON s.id=tr.sport_id
-                    WHERE m.user_id=? ORDER BY t.id DESC""", g.user["id"], g.user["id"])
+                    WHERE m.user_id=? AND (?=0 OR t.captain_user_id=m.user_id) ORDER BY t.id DESC""",
+                 g.user["id"], g.user["id"], int(captain_view()))
 
 
 @teams_bp.get("/api/my/games")
 @login_required
 def my_games():
+    if captain_view():
+        return sorted(game_rows("""gm.is_bye=0 AND gm.winner_id IS NULL AND EXISTS (SELECT 1 FROM team t
+            WHERE t.captain_user_id=? AND t.id IN (gm.team1_id, gm.team2_id))""", g.user["id"]),
+            key=lambda game: game["start_time"] or "9999")
     games = game_rows("""gm.is_bye=0 AND EXISTS (SELECT 1 FROM team_member m WHERE m.user_id=?
                          AND (m.team_id = gm.team1_id OR m.team_id = gm.team2_id))""", g.user["id"])
     # games without a result first, soonest first
