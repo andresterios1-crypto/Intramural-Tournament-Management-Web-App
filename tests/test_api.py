@@ -154,8 +154,16 @@ class WorkflowTests(unittest.TestCase):
         final = bracket["rounds"][1]["games"][0]
         self.assertEqual((semi1["team1"], semi1["team2"]), ("Team 0", "Team 3"))
 
+        point = f"/api/admin/games/{semi1['id']}/point"
+        self.ok(pat.post(point, json={"side": "score1"}), 403)
+        self.ok(admin.post(point, json={"side": "score1"}))
+        self.ok(admin.post(point, json={"side": "score2"}))
+        live = self.ok(pat.get(f"/api/tournaments/{t}/bracket"))["rounds"][0]["games"][0]
+        self.assertEqual((live["score1"], live["score2"], live["winner_id"]), (1, 1, None))
+
         # 5. admin enters a semifinal score: the server picks the winner and advances them
         self.ok(admin.put(f"/api/admin/games/{semi1['id']}/score", json={"score1": 18, "score2": 25}))
+        self.ok(admin.post(point, json={"side": "score1"}), 409)
         # 6. a player sees it from their own account
         bracket = self.ok(client("blake").get(f"/api/tournaments/{t}/bracket"))
         self.assertEqual(bracket["rounds"][1]["games"][0]["team1"], "Team 3")

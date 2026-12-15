@@ -88,7 +88,11 @@ function adminGameCard(game) {
     el('label', {}, 'Date and time', el('input', { name: 'start_time', type: 'datetime-local', value: game.start_time ?? '' })),
     el('label', {}, 'Location', el('input', { name: 'location', maxlength: 60, value: game.location ?? '' })),
   ], 'Save schedule', data => api(path, 'PUT', data), 'Schedule saved');
-  const score = ready ? adminForm(scoreFields(game, game), 'Save official score', data =>
+  const live = ready && !game.winner_id ? el('div', { className: 'actions' },
+    ...['score1', 'score2'].map((side, index) => el('button', { type: 'button', onclick: event =>
+      adminAction(event.currentTarget, () => api(path + '/point', 'POST', { ...scoreContext(game), side }),
+        'Point added') }, '+1 ' + (index === 0 ? game.team1 : game.team2)))) : null;
+  const score = ready ? adminForm(scoreFields(game, game), game.winner_id ? 'Correct final score' : 'Finish game', data =>
     api(path + '/score', 'PUT', scorePayload(game, data)), 'Official score saved') : null;
   const clear = game.winner_id ? el('button', { type: 'button', className: 'danger', onclick: event => {
     if (confirm('Clear this official result?')) {
@@ -99,7 +103,7 @@ function adminGameCard(game) {
     el('p', { className: 'admin-subtle' }, game.round_name),
     el('div', { className: 'admin-overview-grid' },
       el('div', {}, el('h4', {}, 'Schedule'), schedule),
-      el('div', {}, el('h4', {}, 'Official result'),
+      el('div', {}, el('h4', {}, game.winner_id ? 'Final score' : 'Live scoreboard'), live,
         score || emptyNote('Scores can be entered once both teams are set.'), clear)),
     ready && !game.winner_id ? adminGameReports(game, path) : null);
 }

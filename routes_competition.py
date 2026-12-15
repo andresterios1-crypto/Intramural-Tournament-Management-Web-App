@@ -201,9 +201,9 @@ def result_writer(game, tournament, next_game, scores, winner, *, report=None):
         return {"error": STALE_GAME}, 409
     if spot and change_winner:
         side = spot[2] + "_id"
-        statements.append((f"""UPDATE game SET {side}=?, updated_at=CURRENT_TIMESTAMP
+        statements.append((f"""UPDATE game SET {side}=?, score1=NULL, score2=NULL, result_token=?, updated_at=CURRENT_TIMESTAMP
                               WHERE id=? AND EXISTS (SELECT 1 FROM game WHERE id=? AND result_token=?)""",
-                           (winner, next_game["id"], game["id"], token)))
+                           (winner, token, next_game["id"], game["id"], token)))
     if not spot:
         statements.append(("""UPDATE tournament SET status=? WHERE id=? AND EXISTS (
                                   SELECT 1 FROM game WHERE id=? AND result_token=?
@@ -224,6 +224,30 @@ def score_values(data):
 def view_is_current(game, data):
     return all(key not in data or game[key] == data[key]
                for key in ("team1_id", "team2_id", "result_token"))
+
+
+@competition_bp.post("/games/<int:game_id>/point")
+@admin_required
+def add_point(game_id):
+    game, tournament, _ = load_game(game_id)
+    if game is None:
+        return {"error": "Game not found"}, 404
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or data.get("side") not in ("score1", "score2"):
+        return {"error": "Choose a team"}, 400
+    if (not view_is_current(game, data) or tournament["status"] != "published"
+            or game["winner_id"] or game["is_bye"] or not all((game["team1_id"], game["team2_id"]))):
+        return {"error": STALE_GAME}, 409
+    scores = [game["score1"] or 0, game["score2"] or 0]
+    scores[0 if data["side"] == "score1" else 1] += 1
+    if max(scores) > 9999:
+        return {"error": "Maximum score reached"}, 400
+    changed = query("""UPDATE game SET score1=?, score2=?, result_token=?, updated_at=CURRENT_TIMESTAMP
+                       WHERE id=? AND result_token IS ? AND winner_id IS NULL""",
+                    *scores, secrets.token_hex(16), game_id, game["result_token"], write=True)
+    if not changed["changes"]:
+        return {"error": STALE_GAME}, 409
+    return {"ok": True}
 
 
 @competition_bp.put("/games/<int:game_id>/score")
