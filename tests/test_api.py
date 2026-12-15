@@ -152,6 +152,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual((semi1["team1"], semi1["team2"]), ("Team 0", "Team 3"))
 
         point = f"/api/admin/games/{semi1['id']}/point"
+        start = point.replace("/point", "/start")
+        self.ok(pat.post(start, json={}), 403)
+        self.ok(admin.post(start, json={}))
+        self.ok(admin.post(start, json={}), 409)
+        self.ok(admin.post(point, json={"side": "score1", "delta": -1}), 400)
+        self.ok(admin.post(point, json={"side": "score1"}))
+        self.ok(admin.post(point, json={"side": "score1", "delta": -1}))
+        cards = self.ok(admin.get("/api/tournaments"))
+        scoreboard = next(card for card in cards if card["id"] == t)["games"][0]
+        self.assertEqual((scoreboard["score1"], scoreboard["score2"]), (0, 0))
         self.ok(pat.post(point, json={"side": "score1"}), 403)
         self.ok(admin.post(point, json={"side": "score1"}))
         self.ok(admin.post(point, json={"side": "score2"}))
