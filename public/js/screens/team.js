@@ -100,7 +100,7 @@ Screens.team = async function ({ id }) {
   if (team.is_captain) {
     const link = `${location.origin}/#/invite/${team.invite_code}`;
     captainBox = card(
-      el('h3', {}, 'Captain tools'),
+      el('h3', {}, 'Invite team members'),
       canInvite
         ? el('div', {},
             el('p', { className: 'muted' }, 'Send this link to teammates. They sign in, accept, and join your roster.'),
@@ -211,9 +211,11 @@ Screens.my = async function () {
   ]);
 
   const teamList = teams.length
-    ? table(['Team', 'Tournament', 'Your role', 'Status'], teams.map(t => [
+    ? table(['Team', 'Tournament', 'Your role', 'Status', ''], teams.map(t => [
         el('a', { href: '#/team/' + t.id }, t.name), `${t.tournament} (${t.sport})`,
-        t.is_captain ? badge('Captain', 'captain') : 'Player', badge(t.status)]))
+        t.is_captain ? badge('Captain', 'captain') : 'Player', badge(t.status),
+        t.is_captain && t.status !== 'rejected' && ['open', 'closed'].includes(t.tournament_status)
+          ? el('a', { href: '#/team/' + t.id }, 'Invite team members') : '']))
     : emptyNote("You're not on any teams yet. Find a tournament and register a team, or ask a captain for an invite link.");
 
   const upcoming = games.filter(g => !g.winner_id);
